@@ -1,0 +1,43 @@
+// Otomatis menambahkan token login (Authorization: Bearer ...) ke SEMUA request ke API,
+// dan otomatis logout kalau server menjawab 401 (sesi habis / akun dinonaktifkan).
+// Dengan begini setiap halaman tidak perlu mengurus header sendiri.
+const API_BASE =
+  import.meta.env.VITE_API_URL || `http://${window.location.hostname}:5000`;
+
+function getToken() {
+  try {
+    return JSON.parse(localStorage.getItem('ssmerp_user') || 'null')?.token || null;
+  } catch {
+    return null;
+  }
+}
+
+export function installAuthFetch() {
+  if (window.__ssmerpAuthFetch) return;
+  window.__ssmerpAuthFetch = true;
+
+  const originalFetch = window.fetch.bind(window);
+
+  window.fetch = async (input, init = {}) => {
+    const url = typeof input === 'string' ? input : input?.url || '';
+    if (!url.startsWith(API_BASE)) return originalFetch(input, init);
+
+    const isLogin = url.startsWith(`${API_BASE}/api/auth/login`);
+    const headers = new Headers(
+      init.headers || (typeof input !== 'string' ? input.headers : undefined)
+    );
+
+    if (!isLogin && !headers.has('Authorization')) {
+      const token = getToken();
+      if (token) headers.set('Authorization', `Bearer ${token}`);
+    }
+
+    const res = await originalFetch(input, { ...init, headers });
+
+    if (res.status === 401 && !isLogin) {
+      localStorage.removeItem('ssmerp_user');
+      window.location.reload();
+    }
+    return res;
+  };
+}
