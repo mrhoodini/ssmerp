@@ -1969,14 +1969,23 @@ export default function InputProduksiPage() {
                   <label style={labelStyle}>
                     {g.label} — {fmtNum(calcM3(form[formKey][fieldKey], t), 4)} M³
                   </label>
-                  <input
-                    type="number"
-                    step="any"
-                    inputMode="decimal"
-                    value={form[formKey][fieldKey] ?? ''}
-                    onChange={(e) => setNested(formKey, fieldKey, e.target.value)}
-                    style={inputStyle}
-                  />
+                  {formKey === 'packingFb' || formKey === 'packingStbj' ? (
+                    <CalcInput
+                      ops="+-"
+                      value={form[formKey][fieldKey] ?? ''}
+                      onValue={(v) => setNested(formKey, fieldKey, v)}
+                      style={inputStyle}
+                    />
+                  ) : (
+                    <input
+                      type="number"
+                      step="any"
+                      inputMode="decimal"
+                      value={form[formKey][fieldKey] ?? ''}
+                      onChange={(e) => setNested(formKey, fieldKey, e.target.value)}
+                      style={inputStyle}
+                    />
+                  )}
                 </div>
               );
             })}

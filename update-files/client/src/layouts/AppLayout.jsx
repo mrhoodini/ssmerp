@@ -147,7 +147,7 @@ export default function AppLayout({ user, onLogout }) {
           <div className="brand-logo"
             onClick={handleLogoClick}
             role="button"
-            aria-label="Logo PT Sinar Sengon Mas"
+            aria-label="Logo CV Sinar Sengon Mas"
           >
             {pieces ? (
               pieces.map((p, i) => (
@@ -172,7 +172,7 @@ export default function AppLayout({ user, onLogout }) {
                 data-lvl={logoClicks}
                 style={{ '--lvl': logoClicks }}
               >
-                <img src={logo} alt="Logo PT Sinar Sengon Mas" draggable="false" />
+                <img src={logo} alt="Logo CV Sinar Sengon Mas" draggable="false" />
               </span>
             )}
           </div>

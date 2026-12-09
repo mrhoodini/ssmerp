@@ -48,11 +48,11 @@ export default function LoginPage({ onLogin }) {
       >
         <div style={{ display: 'flex', alignItems: 'center', gap: '12px', marginBottom: '24px' }}>
           <div className="brand-logo" style={{ width: '56px', height: '56px' }}>
-            <img src={logo} alt="Logo PT Sinar Sengon Mas" />
+            <img src={logo} alt="Logo CV Sinar Sengon Mas" />
           </div>
           <div>
             <h2 style={{ fontSize: '20px' }}>SSMERP Login</h2>
-            <small style={{ color: '#8a9a90' }}>PT Sinar Sengon Mas — Internal</small>
+            <small style={{ color: '#8a9a90' }}>CV Sinar Sengon Mas — Internal</small>
           </div>
         </div>
 
