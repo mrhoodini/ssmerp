@@ -12,6 +12,7 @@ import Toaster from './components/Toaster';
 import ConfirmHost from './components/ConfirmHost';
 import ErrorBoundary from './components/ErrorBoundary';
 import { HOME_PREF_KEY } from './lib/api';
+import { notifyLogout } from './lib/presence';
 
 // Halaman awal setelah login (bisa diatur per perangkat di halaman Profil)
 function homeFor(role) {
@@ -33,6 +34,7 @@ export default function App() {
   });
 
   const handleLogout = () => {
+    notifyLogout(); // langsung tampil Offline di Manajemen User (token masih ada saat dikirim)
     localStorage.removeItem('ssmerp_user');
     setUser(null);
   };

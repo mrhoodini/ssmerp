@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import {
   UserPlus, RefreshCw, Shield, Trash2, KeyRound, Search, Users as UsersIcon, UserCheck, UserX, Loader2, X, Power,
+  BadgeCheck, Ban,
 } from 'lucide-react';
 import { apiJson, getSessionUser, ROLE_LABEL } from '../lib/api';
 import Avatar from '../components/Avatar';
@@ -21,17 +22,36 @@ const canManageRole = (actorRole, targetRole) =>
   actorRole === 'admin' || (actorRole === 'owner' && ['operator', 'viewer'].includes(targetRole));
 
 const BULAN = ['Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun', 'Jul', 'Agu', 'Sep', 'Okt', 'Nov', 'Des'];
-const fmtLogin = (v) => {
-  if (!v) return 'Belum pernah';
+
+// ---- Status online (Online / Idle / Offline) — berbeda dengan status akun (Aktif / Nonaktif)
+const PRESENCE_LABEL = { online: 'Online', idle: 'Idle', offline: 'Offline' };
+const presenceOf = (u) => (u.presence === 'online' || u.presence === 'idle' ? u.presence : 'offline');
+const agoText = (v) => {
   const d = new Date(v);
-  if (Number.isNaN(d.getTime())) return '—';
   const diff = (Date.now() - d.getTime()) / 1000;
-  if (diff < 60) return 'Baru saja';
+  if (Number.isNaN(diff)) return '';
+  if (diff < 60) return 'baru saja';
   if (diff < 3600) return `${Math.floor(diff / 60)} menit lalu`;
   if (diff < 86400) return `${Math.floor(diff / 3600)} jam lalu`;
   if (diff < 86400 * 7) return `${Math.floor(diff / 86400)} hari lalu`;
   return `${d.getDate()} ${BULAN[d.getMonth()]} ${d.getFullYear()}`;
 };
+const fullDateTime = (v) => {
+  const d = new Date(v);
+  if (!v || Number.isNaN(d.getTime())) return 'belum pernah';
+  return d.toLocaleString('id-ID', { dateStyle: 'medium', timeStyle: 'short' });
+};
+function presenceSub(u) {
+  const p = presenceOf(u);
+  if (p === 'online') return 'Sedang membuka SSMERP';
+  if (p === 'idle') {
+    const mins = u.last_active_at ? Math.max(1, Math.floor((Date.now() - new Date(u.last_active_at).getTime()) / 60000)) : 0;
+    return mins ? `Tab terbuka · tidak dipakai ${mins} menit` : 'Tab terbuka · tidak dipakai';
+  }
+  if (u.last_seen_at) return `Terakhir dilihat ${agoText(u.last_seen_at)}`;
+  if (u.last_login_at) return `Login terakhir ${agoText(u.last_login_at)}`;
+  return 'Belum pernah login';
+}
 
 export default function UsersPage() {
   const currentUser = getSessionUser();
@@ -60,21 +80,31 @@ export default function UsersPage() {
   const [resetErr, setResetErr] = useState('');
   const [resetting, setResetting] = useState(false);
 
-  const loadUsers = async () => {
-    setLoading(true);
-    setLoadErr('');
+  // silent = penyegaran otomatis di latar belakang (tanpa animasi muat & tanpa pesan error)
+  const loadUsers = async (silent = false) => {
+    if (!silent) {
+      setLoading(true);
+      setLoadErr('');
+    }
     try {
       const data = await apiJson('/api/users');
       setUsers(Array.isArray(data) ? data : data.users || []);
+      if (silent) setLoadErr('');
     } catch (e) {
-      setLoadErr(e.message);
+      if (!silent) setLoadErr(e.message);
     } finally {
-      setLoading(false);
+      if (!silent) setLoading(false);
     }
   };
 
   useEffect(() => {
-    if (canManageUsers) loadUsers();
+    if (!canManageUsers) return undefined;
+    loadUsers();
+    // Status online diperbarui otomatis tiap 30 detik selama halaman terlihat
+    const t = setInterval(() => {
+      if (document.visibilityState === 'visible') loadUsers(true);
+    }, 30000);
+    return () => clearInterval(t);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
@@ -82,6 +112,8 @@ export default function UsersPage() {
     total: users.length,
     aktif: users.filter((u) => u.is_active !== false).length,
     nonaktif: users.filter((u) => u.is_active === false).length,
+    online: users.filter((u) => presenceOf(u) !== 'offline').length,
+    idle: users.filter((u) => presenceOf(u) === 'idle').length,
   }), [users]);
 
   const filtered = useMemo(() => {
@@ -223,7 +255,7 @@ export default function UsersPage() {
           <p>Kelola akun karyawan yang dapat masuk ke SSMERP{actorRole === 'owner' ? ' (owner dapat mengelola operator & viewer)' : ''}.</p>
         </div>
         <div className="head-actions">
-          <button type="button" onClick={loadUsers} disabled={loading} className="btn btn-secondary">
+          <button type="button" onClick={() => loadUsers()} disabled={loading} className="btn btn-secondary">
             <RefreshCw size={15} className={loading ? 'spin' : ''} /> Muat ulang
           </button>
           <button type="button" className="btn btn-primary" onClick={() => { resetForm(); setShowForm((s) => !s); }}>
@@ -236,6 +268,11 @@ export default function UsersPage() {
         <div><span className="u-stat-icon"><UsersIcon size={18} /></span><b>{stats.total}</b><small>Total akun</small></div>
         <div><span className="u-stat-icon ok"><UserCheck size={18} /></span><b>{stats.aktif}</b><small>Aktif</small></div>
         <div><span className="u-stat-icon off"><UserX size={18} /></span><b>{stats.nonaktif}</b><small>Nonaktif</small></div>
+        <div className="u-stat-online">
+          <span className="u-stat-icon live"><span className="live-dot" /></span>
+          <b>{stats.online}</b>
+          <small>Online sekarang{stats.idle ? ` · ${stats.idle} idle` : ''}</small>
+        </div>
       </div>
 
       {showForm && (
@@ -295,7 +332,7 @@ export default function UsersPage() {
         {loadErr && (
           <div className="alert alert-error" role="alert" style={{ marginTop: 14 }}>
             <span>{loadErr}</span>
-            <button type="button" className="link-btn" style={{ marginLeft: 'auto' }} onClick={loadUsers}>Coba lagi</button>
+            <button type="button" className="link-btn" style={{ marginLeft: 'auto' }} onClick={() => loadUsers()}>Coba lagi</button>
           </div>
         )}
 
@@ -314,8 +351,8 @@ export default function UsersPage() {
                 <tr>
                   <th>Pengguna</th>
                   <th>Role</th>
-                  <th>Status</th>
-                  <th>Login terakhir</th>
+                  <th>Akun</th>
+                  <th>Kehadiran</th>
                   <th className="u-act-col">Aksi</th>
                 </tr>
               </thead>
@@ -325,11 +362,15 @@ export default function UsersPage() {
                   const isSelf = u.id === currentUser?.id || u.username === currentUser?.username;
                   const manageable = !isSelf && canManageRole(actorRole, u.role);
                   const busy = busyId === u.id;
+                  const p = presenceOf(u);
                   return (
                     <tr key={u.id ?? u.username} className={active ? '' : 'is-off'}>
                       <td data-label="Pengguna">
                         <div className="u-person">
-                          <Avatar name={u.full_name || u.username} src={u.avatar} className="avatar-sm" />
+                          <span className="ava-wrap">
+                            <Avatar name={u.full_name || u.username} src={u.avatar} className="avatar-sm" />
+                            <span className={`ava-dot p-${p}`} title={PRESENCE_LABEL[p]} />
+                          </span>
                           <div>
                             <b>{u.full_name || '-'}{isSelf && <span className="u-you">Anda</span>}</b>
                             <small>@{u.username}</small>
@@ -337,10 +378,20 @@ export default function UsersPage() {
                         </div>
                       </td>
                       <td data-label="Role"><span className={`role-badge role-${u.role}`}>{ROLE_LABEL[u.role] || u.role}</span></td>
-                      <td data-label="Status">
-                        <span className={`status-pill ${active ? 'on' : 'off'}`}>{active ? 'Aktif' : 'Nonaktif'}</span>
+                      <td data-label="Akun">
+                        <span className={`status-pill ${active ? 'on' : 'off'}`} title={active ? 'Akun boleh dipakai login' : 'Akun dinonaktifkan, tidak bisa login'}>
+                          {active ? <BadgeCheck size={13} /> : <Ban size={13} />} {active ? 'Aktif' : 'Nonaktif'}
+                        </span>
                       </td>
-                      <td data-label="Login terakhir" className="u-muted">{fmtLogin(u.last_login_at)}</td>
+                      <td data-label="Kehadiran">
+                        <div className={`presence p-${p}`} title={`Login terakhir: ${fullDateTime(u.last_login_at)}`}>
+                          <span className="presence-dot" />
+                          <span className="presence-text">
+                            <b>{PRESENCE_LABEL[p]}</b>
+                            <small>{presenceSub(u)}</small>
+                          </span>
+                        </div>
+                      </td>
                       <td data-label="Aksi" className="u-act-col">
                         {manageable ? (
                           <div className="u-actions">

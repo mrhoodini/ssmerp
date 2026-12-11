@@ -242,4 +242,34 @@ const deleteAvatar = async (req, res) => {
   }
 };
 
-module.exports = { login, getMe, updateMe, changePassword, updateAvatar, deleteAvatar, nowToSecond };
+// ---------------------------------------------------------------------------
+// Status online: browser mengirim "detak" tiap ±45 detik selama website terbuka.
+// active=false -> tab terbuka tapi tidak dipakai (disembunyikan / tidak ada gerakan ±5 menit).
+// ---------------------------------------------------------------------------
+const heartbeat = async (req, res) => {
+  const active = req.body?.active !== false;
+  try {
+    await pool.query(
+      active
+        ? 'UPDATE users SET last_seen_at = NOW(), last_active_at = NOW() WHERE id = $1'
+        : 'UPDATE users SET last_seen_at = NOW() WHERE id = $1',
+      [req.user.id]
+    );
+    return res.status(204).end();
+  } catch (error) {
+    console.error('heartbeat error:', error);
+    return res.status(500).json({ message: 'Gagal memperbarui status online.' });
+  }
+};
+
+// Keluar -> langsung tampil Offline (tanpa menunggu detak berhenti)
+const logout = async (req, res) => {
+  try {
+    await pool.query('UPDATE users SET logged_out_at = NOW() WHERE id = $1', [req.user.id]);
+  } catch (error) {
+    console.error('logout error:', error);
+  }
+  return res.status(204).end();
+};
+
+module.exports = { login, getMe, updateMe, changePassword, updateAvatar, deleteAvatar, heartbeat, logout, nowToSecond };

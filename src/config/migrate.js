@@ -24,12 +24,17 @@ async function ensureAuditColumns() {
 // Kolom tambahan akun: waktu login terakhir, waktu password terakhir diganti, dan foto profil
 // (avatar = gambar kecil JPEG ±20–60 KB dalam bentuk data URL, sudah dikecilkan di browser).
 // password_changed_at dipakai untuk mengeluarkan sesi lama setelah password diganti / direset.
+// last_seen_at / last_active_at / logged_out_at = status Online / Idle / Offline di Manajemen User
+// (diisi oleh "detak" kecil dari browser tiap ±45 detik selama website terbuka).
 async function ensureUserColumns() {
   await pool.query(`
     ALTER TABLE users
       ADD COLUMN IF NOT EXISTS last_login_at TIMESTAMPTZ,
       ADD COLUMN IF NOT EXISTS password_changed_at TIMESTAMPTZ,
-      ADD COLUMN IF NOT EXISTS avatar TEXT
+      ADD COLUMN IF NOT EXISTS avatar TEXT,
+      ADD COLUMN IF NOT EXISTS last_seen_at TIMESTAMPTZ,
+      ADD COLUMN IF NOT EXISTS last_active_at TIMESTAMPTZ,
+      ADD COLUMN IF NOT EXISTS logged_out_at TIMESTAMPTZ
   `);
 }
 

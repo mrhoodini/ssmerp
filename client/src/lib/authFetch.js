@@ -25,6 +25,8 @@ export function installAuthFetch() {
     if (!url.startsWith(API_BASE)) return originalFetch(input, init);
 
     const isLogin = url.startsWith(`${API_BASE}/api/auth/login`);
+    // Kabar "keluar" dikirim saat logout: kalau token sudah kedaluwarsa, jangan munculkan pesan sesi habis
+    const isLogout = url.startsWith(`${API_BASE}/api/auth/logout`);
     const headers = new Headers(
       init.headers || (typeof input !== 'string' ? input.headers : undefined)
     );
@@ -44,7 +46,7 @@ export function installAuthFetch() {
     }
     reportNet(true);
 
-    if (res.status === 401 && !isLogin) {
+    if (res.status === 401 && !isLogin && !isLogout) {
       // Simpan alasan supaya halaman login bisa menjelaskan kenapa harus masuk lagi
       let reason = '';
       try {

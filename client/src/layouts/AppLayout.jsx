@@ -17,6 +17,7 @@ import NotificationBell from '../components/NotificationBell';
 import ConnectionBanner from '../components/ConnectionBanner';
 import ErrorBoundary from '../components/ErrorBoundary';
 import { ROLE_LABEL } from '../lib/api';
+import { usePresenceHeartbeat } from '../lib/presence';
 import Avatar from '../components/Avatar';
 import logo from '../assets/logo-ssm.png';
 import { findEditDraftId, hasDraft, purgeEmptyDrafts, useDraftTick, useUnsavedDirty } from '../lib/unsavedGuard';
@@ -41,13 +42,14 @@ function makePieces() {
   });
 }
 
+// mod = warna khas tiap menu (lihat [data-mod] di App.css): hijau, biru, oranye, ungu, toska, merah
 const PAGE_META = {
-  '/': { title: 'Dashboard', group: 'Utama' },
-  '/input-produksi': { title: 'Input Produksi Harian', group: 'Produksi' },
-  '/wip': { title: 'Stok WIP', group: 'Produksi' },
-  '/laporan': { title: 'Laporan', group: 'Laporan' },
-  '/users': { title: 'Manajemen User', group: 'Pengaturan' },
-  '/profil': { title: 'Profil Saya', group: 'Akun' },
+  '/': { title: 'Dashboard', group: 'Utama', mod: 'dash', icon: LayoutDashboard },
+  '/input-produksi': { title: 'Input Produksi Harian', group: 'Produksi', mod: 'prod', icon: ClipboardList },
+  '/wip': { title: 'Stok WIP', group: 'Produksi', mod: 'wip', icon: Boxes },
+  '/laporan': { title: 'Laporan', group: 'Laporan', mod: 'lap', icon: FileBarChart },
+  '/users': { title: 'Manajemen User', group: 'Pengaturan', mod: 'user', icon: Users },
+  '/profil': { title: 'Profil Saya', group: 'Akun', mod: 'prof', icon: UserCircle2 },
 };
 
 
@@ -59,6 +61,7 @@ const todayLabel = () => {
 };
 
 export default function AppLayout({ user, onLogout, onUserUpdate }) {
+  usePresenceHeartbeat(!!user?.token);
   const [sidebarCollapsedRaw, setSidebarCollapsed] = useState(false);
   // HP / layar sempit: menu jadi laci (drawer) yang dibuka lewat tombol menu di atas
   const [isMobile, setIsMobile] = useState(() => typeof window !== 'undefined' && window.matchMedia('(max-width: 768px)').matches);
@@ -202,19 +205,20 @@ export default function AppLayout({ user, onLogout, onUserUpdate }) {
   const canViewLaporan = ['admin', 'owner', 'operator', 'viewer'].includes(role);
   const canManageUsers = ['admin', 'owner'].includes(role);
 
-  const meta = PAGE_META[location.pathname] || { title: 'SSMERP', group: '' };
+  const meta = PAGE_META[location.pathname] || { title: 'SSMERP', group: '', mod: 'dash', icon: LayoutDashboard };
+  const MetaIcon = meta.icon;
   const showLabels = !sidebarCollapsed;
 
   const navCls = ({ isActive }) => `nav-item ${isActive ? 'active' : ''}`;
 
   // Bar navigasi bawah (khusus HP)
   const bottomItems = [
-    { to: '/', label: 'Dashboard', icon: LayoutDashboard, show: true },
-    { to: pendingProduksiEdit ? `/input-produksi?edit=${pendingProduksiEdit}` : '/input-produksi', match: '/input-produksi', label: 'Produksi', icon: ClipboardList, show: canInput, dot: pendingProduksiEdit || pendingProduksiNew },
-    { to: pendingWipEdit ? `/wip?edit=${pendingWipEdit}` : '/wip', match: '/wip', label: 'Stok WIP', icon: Boxes, show: canInput, dot: pendingWipEdit || pendingWipNew },
-    { to: '/laporan', label: 'Laporan', icon: FileBarChart, show: canViewLaporan },
-    { to: '/users', label: 'User', icon: Users, show: canManageUsers && !canInput },
-    { to: '/profil', label: 'Profil', icon: UserCircle2, show: true },
+    { to: '/', label: 'Dashboard', icon: LayoutDashboard, show: true, mod: 'dash' },
+    { to: pendingProduksiEdit ? `/input-produksi?edit=${pendingProduksiEdit}` : '/input-produksi', match: '/input-produksi', label: 'Produksi', icon: ClipboardList, mod: 'prod', show: canInput, dot: pendingProduksiEdit || pendingProduksiNew },
+    { to: pendingWipEdit ? `/wip?edit=${pendingWipEdit}` : '/wip', match: '/wip', label: 'Stok WIP', icon: Boxes, mod: 'wip', show: canInput, dot: pendingWipEdit || pendingWipNew },
+    { to: '/laporan', label: 'Laporan', icon: FileBarChart, show: canViewLaporan, mod: 'lap' },
+    { to: '/users', label: 'User', icon: Users, show: canManageUsers && !canInput, mod: 'user' },
+    { to: '/profil', label: 'Profil', icon: UserCircle2, show: true, mod: 'prof' },
   ].filter((x) => x.show);
 
   return (
@@ -264,8 +268,8 @@ export default function AppLayout({ user, onLogout, onUserUpdate }) {
 
         <nav aria-label="Menu utama">
           {showLabels && <p className="menu-label">UTAMA</p>}
-          <NavLink to="/" onClick={(e) => guardNav(e, '/')} end title="Dashboard" className={navCls}>
-            <LayoutDashboard size={19} />
+          <NavLink to="/" onClick={(e) => guardNav(e, '/')} end title="Dashboard" className={navCls} data-mod="dash">
+            <span className="nav-ico"><LayoutDashboard size={17} /></span>
             {showLabels && <span>Dashboard</span>}
           </NavLink>
 
@@ -277,8 +281,9 @@ export default function AppLayout({ user, onLogout, onUserUpdate }) {
                 onClick={(e) => guardNav(e, '/input-produksi')}
                 title={pendingProduksiEdit ? 'Input Produksi Harian — ada edit yang belum disimpan' : pendingProduksiNew ? 'Input Produksi Harian — ada input yang belum disimpan' : 'Input Produksi Harian'}
                 className={navCls}
+                data-mod="prod"
               >
-                <ClipboardList size={19} />
+                <span className="nav-ico"><ClipboardList size={17} /></span>
                 {showLabels && <span>Input Produksi Harian</span>}
                 {(pendingProduksiEdit || pendingProduksiNew) && <span className="edit-pending-dot" title="Belum disimpan" />}
               </NavLink>
@@ -287,8 +292,9 @@ export default function AppLayout({ user, onLogout, onUserUpdate }) {
                 onClick={(e) => guardNav(e, '/wip')}
                 title={pendingWipEdit ? 'Stok WIP — ada edit yang belum disimpan' : pendingWipNew ? 'Stok WIP — ada input yang belum disimpan' : 'Stok WIP (FB / Core / Ply)'}
                 className={navCls}
+                data-mod="wip"
               >
-                <Boxes size={19} />
+                <span className="nav-ico"><Boxes size={17} /></span>
                 {showLabels && <span>Stok WIP (FB / Core / Ply)</span>}
                 {(pendingWipEdit || pendingWipNew) && <span className="edit-pending-dot" title="Belum disimpan" />}
               </NavLink>
@@ -298,21 +304,21 @@ export default function AppLayout({ user, onLogout, onUserUpdate }) {
           {canViewLaporan && (
             <>
               {showLabels && <p className="menu-label">LAPORAN</p>}
-              <NavLink to="/laporan" onClick={(e) => guardNav(e, '/laporan')} title="Laporan" className={navCls}>
-                <FileBarChart size={19} />
+              <NavLink to="/laporan" onClick={(e) => guardNav(e, '/laporan')} title="Laporan" className={navCls} data-mod="lap">
+                <span className="nav-ico"><FileBarChart size={17} /></span>
                 {showLabels && <span>Laporan</span>}
               </NavLink>
             </>
           )}
 
           {showLabels && <p className="menu-label">AKUN & PENGATURAN</p>}
-          <NavLink to="/profil" onClick={(e) => guardNav(e, '/profil')} title="Profil Saya" className={navCls}>
-            <UserCircle2 size={19} />
+          <NavLink to="/profil" onClick={(e) => guardNav(e, '/profil')} title="Profil Saya" className={navCls} data-mod="prof">
+            <span className="nav-ico"><UserCircle2 size={17} /></span>
             {showLabels && <span>Profil Saya</span>}
           </NavLink>
           {canManageUsers && (
-            <NavLink to="/users" onClick={(e) => guardNav(e, '/users')} title="Manajemen User" className={navCls}>
-              <Users size={19} />
+            <NavLink to="/users" onClick={(e) => guardNav(e, '/users')} title="Manajemen User" className={navCls} data-mod="user">
+              <span className="nav-ico"><Users size={17} /></span>
               {showLabels && <span>Manajemen User</span>}
             </NavLink>
           )}
@@ -334,7 +340,7 @@ export default function AppLayout({ user, onLogout, onUserUpdate }) {
         </div>
       </aside>
 
-      <main className="main-content">
+      <main className="main-content" data-mod={meta.mod}>
         <header className="topbar">
           <div className="topbar-left">
             <button
@@ -346,6 +352,7 @@ export default function AppLayout({ user, onLogout, onUserUpdate }) {
             >
               <Menu size={21} />
             </button>
+            <span className="crumb-ico" aria-hidden="true"><MetaIcon size={17} /></span>
             <div className="topbar-title">
               <span className="crumb">{meta.group ? `${meta.group} / ` : ''}<b>{meta.title}</b></span>
               <small>{todayLabel()}</small>
@@ -422,6 +429,7 @@ export default function AppLayout({ user, onLogout, onUserUpdate }) {
               to={it.to}
               onClick={(e) => guardNav(e, path)}
               className={`bn-item ${active ? 'active' : ''}`}
+              data-mod={it.mod}
             >
               <span className="bn-icon">
                 <Icon size={21} />

@@ -18,7 +18,19 @@ const FORBIDDEN = { message: 'Anda tidak memiliki izin untuk mengelola user deng
 const getUsers = async (req, res) => {
   try {
     const result = await pool.query(
-      'SELECT id, full_name, username, role, is_active, created_at, last_login_at, avatar FROM users ORDER BY id ASC'
+      `SELECT id, full_name, username, role, is_active, created_at, last_login_at, avatar,
+              last_seen_at, last_active_at,
+              -- Online  : website terbuka & dipakai (detak terakhir < 2 menit, ada aktivitas)
+              -- Idle    : website terbuka tapi tidak dipakai (tab disembunyikan / diam ±5 menit)
+              -- Offline : tidak ada detak > 2 menit, atau sudah klik Keluar
+              CASE
+                WHEN last_seen_at IS NULL
+                  OR last_seen_at < NOW() - INTERVAL '2 minutes'
+                  OR (logged_out_at IS NOT NULL AND logged_out_at >= last_seen_at) THEN 'offline'
+                WHEN last_active_at IS NOT NULL AND last_active_at >= NOW() - INTERVAL '2 minutes' THEN 'online'
+                ELSE 'idle'
+              END AS presence
+       FROM users ORDER BY id ASC`
     );
     return res.json({ users: result.rows });
   } catch (err) {
