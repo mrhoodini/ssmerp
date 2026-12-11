@@ -26,6 +26,7 @@ import ExportButtons from './ExportButtons';
 import DetailExportButton from './DetailExportButton';
 import { fbRendemen } from '../lib/fbRendemen';
 
+import { confirmDialog } from '../lib/confirm';
 const API_BASE =
   import.meta.env.VITE_API_URL || `http://${window.location.hostname}:5000`;
 
@@ -109,15 +110,15 @@ const sectionTitleStyle = {
   fontWeight: '700',
   marginBottom: '12px',
   paddingBottom: '8px',
-  borderBottom: '1px solid #e5e7eb',
+  borderBottom: '1px solid #edf1ee',
   color: '#11251b',
 };
 
 const fieldStyle = {
   width: '100%',
   padding: '8px 10px',
-  border: '1px solid #d1d5db',
-  borderRadius: '6px',
+  border: '1px solid #d3dcd6',
+  borderRadius: '8px',
   fontSize: '13px',
   background: 'white',
 };
@@ -128,9 +129,10 @@ const btnBase = {
   alignItems: 'center',
   gap: '4px',
   padding: '5px 9px',
-  borderRadius: '6px',
+  borderRadius: '7px',
   cursor: 'pointer',
   fontSize: '12px',
+  whiteSpace: 'nowrap',
 };
 const btnDetail = { ...btnBase, border: '1px solid #b7e0c6', background: '#ecf7f0', color: '#178a43', fontWeight: '600' };
 const btnEdit = { ...btnBase, border: '1px solid #d1d5db', background: 'white' };
@@ -280,7 +282,7 @@ export default function LaporanPage() {
   const [recordsW, setRecordsW] = useState([]);
   const [loading, setLoading] = useState(false);
   const [statusMsg, setStatusMsg] = useState(
-    savedInfo ? { type: 'success', text: savedInfo.message } : null
+    savedInfo?.message ? { type: 'success', text: savedInfo.message } : null
   );
 
   // Detail modal: { type: 'produksi'|'wip', row, record }
@@ -397,18 +399,30 @@ export default function LaporanPage() {
     }
   };
 
-  // Setelah simpan dari halaman input: langsung buka detail data yang baru disimpan
+  // Setelah simpan dari halaman input / klik aktivitas di lonceng: tampilkan tanggal itu dan
+  // langsung buka detail datanya. Dicek tiap navigasi (location.key) supaya tetap jalan walau
+  // pengguna sudah berada di halaman Laporan.
   useEffect(() => {
-    if (!savedInfo?.id || openedSavedRef.current) return;
-    openedSavedRef.current = true;
-    openDetail(savedInfo.type || 'produksi', {
+    if (!savedInfo?.id || openedSavedRef.current === location.key) return;
+    openedSavedRef.current = location.key;
+    if (/^\d{4}-\d{2}-\d{2}$/.test(savedInfo.tanggal || '')) {
+      setPeriodMode('harian');
+      setDateFrom(savedInfo.tanggal);
+      setDateTo(savedInfo.tanggal);
+      setMonthVal(savedInfo.tanggal.slice(0, 7));
+      setYearVal(Number(savedInfo.tanggal.slice(0, 4)));
+    }
+    const t = savedInfo.type || 'produksi';
+    if (reportType !== 'gabungan' && reportType !== t) setReportType('gabungan');
+    if (savedInfo.message) setStatusMsg({ type: 'success', text: savedInfo.message });
+    openDetail(t, {
       id: savedInfo.id,
       tanggal: savedInfo.tanggal,
       shift: savedInfo.shift,
     });
     navigate(location.pathname, { replace: true, state: null }); // refresh tidak membuka ulang
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+  }, [location.key]);
 
   // Edit = buka halaman input dengan ?edit=ID. Halaman input memuat record dari server,
   // jadi tetap benar walau pengguna pindah halaman lalu kembali.
@@ -424,7 +438,12 @@ export default function LaporanPage() {
       row.isLatest && row.versiTotal > 1
         ? '\n\nData ini adalah versi terbaru. Setelah dihapus, versi sebelumnya akan menjadi data aktif.'
         : '';
-    const ok = window.confirm(`Hapus data ${label} tanggal ${row.tanggal}${isDaily(row) ? '' : ` (${row.shift})`}?${extra}`);
+    const ok = await confirmDialog({
+      title: `Hapus data ${label}?`,
+      message: `Data ${label} tanggal ${row.tanggal}${isDaily(row) ? '' : ` (${row.shift})`} akan dihapus.${extra}`,
+      confirmText: 'Hapus',
+      danger: true,
+    });
     if (!ok) return;
 
     setStatusMsg(null);
@@ -462,9 +481,12 @@ export default function LaporanPage() {
     const extra = olderExists
       ? '\n\nCatatan: ada versi lama untuk tanggal ini. Setelah dihapus, versi sebelumnya akan menjadi data aktif.'
       : '';
-    const ok = window.confirm(
-      `Hapus SEMUA data (${targets.map((t) => t.label).join(' + ')}) tanggal ${row.tanggal}?${extra}`
-    );
+    const ok = await confirmDialog({
+      title: 'Hapus semua data tanggal ini?',
+      message: `${targets.map((t) => t.label).join(' + ')} tanggal ${row.tanggal} akan dihapus.${extra}`,
+      confirmText: 'Hapus semua',
+      danger: true,
+    });
     if (!ok) return;
 
     setStatusMsg(null);
@@ -578,7 +600,7 @@ export default function LaporanPage() {
   const activePreset = presets.find((p) => p.from === rangeFrom && p.to === rangeTo)?.id;
 
   const scrollContainerStyle = {
-    maxHeight: 'calc(100vh - 145px)',
+    maxHeight: 'calc(100vh - var(--page-chrome, 145px))',
     overflowY: 'auto',
     paddingRight: '8px',
     paddingBottom: '28px',
@@ -652,7 +674,7 @@ export default function LaporanPage() {
 
       <div className="welcome-section">
         <div>
-          <h1>Laporan — SSMERP</h1>
+          <h1>Laporan Produksi &amp; Stok WIP</h1>
           <p>
             Rekap & kelola Laporan Produksi (per shift) dan Stok WIP (per hari, tanpa shift). Pilih satu hari atau
             rentang tanggal — semua shift di tanggal itu ikut ditampilkan. Klik baris untuk melihat detail lengkap.

@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { FileSpreadsheet, Printer } from 'lucide-react';
 import { downloadExcel, printTable, canExport } from '../lib/exportReport';
 
+import { friendlyError } from '../lib/api';
 const btn = {
   display: 'inline-flex',
   alignItems: 'center',
@@ -32,7 +33,7 @@ export default function ExportButtons({ excelParams, getTable, printOptions, dis
     try {
       await downloadExcel(excelParams);
     } catch (e) {
-      setMsg(e.message || 'Gagal membuat file Excel.');
+      setMsg(friendlyError(e, 'Gagal membuat file Excel.'));
     } finally {
       setBusy(false);
     }

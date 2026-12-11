@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { FileText } from 'lucide-react';
 import { downloadExcel, canExport } from '../lib/exportReport';
 
+import { friendlyError } from '../lib/api';
 /**
  * Tombol "Export Excel Detail" — isi sama dengan layar Detail Produksi Harian / Detail Stok WIP,
  * dalam layout matriks (baris = item, kolom = tanggal & shift + akumulasi).
@@ -17,7 +18,7 @@ export default function DetailExportButton({ params, disabled, label = 'Export E
     try {
       await downloadExcel({ type: 'detail', ...params }, 'laporan-detail.xlsx');
     } catch (e) {
-      setMsg(e.message || 'Gagal membuat file Excel detail.');
+      setMsg(friendlyError(e, 'Gagal membuat file Excel detail.'));
     } finally {
       setBusy(false);
     }

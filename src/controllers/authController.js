@@ -52,7 +52,7 @@ const login = async (req, res) => {
 
   try {
     const result = await pool.query(
-      'SELECT id, username, password_hash, full_name, role, is_active FROM users WHERE username = $1',
+      'SELECT id, username, password_hash, full_name, role, is_active, avatar FROM users WHERE username = $1',
       [username]
     );
     const user = result.rows[0];
@@ -83,6 +83,10 @@ const login = async (req, res) => {
       }
     }
 
+    // Catat waktu login terakhir (gagal mencatat tidak boleh menggagalkan login)
+    pool.query('UPDATE users SET last_login_at = NOW() WHERE id = $1', [user.id])
+      .catch((e) => console.error('Gagal mencatat last_login_at:', e.message));
+
     return res.json({
       message: 'Login berhasil',
       token: signToken(user),
@@ -91,6 +95,7 @@ const login = async (req, res) => {
         username: user.username,
         full_name: user.full_name,
         role: user.role,
+        avatar: user.avatar || null,
       },
     });
   } catch (error) {
@@ -99,4 +104,142 @@ const login = async (req, res) => {
   }
 };
 
-module.exports = { login };
+// ---------------------------------------------------------------------------
+// PROFIL SAYA (semua role yang sudah login)
+// ---------------------------------------------------------------------------
+const PASSWORD_MIN = 8;
+const PASSWORD_MAX = 72;
+
+// Waktu sekarang dibulatkan ke detik: token baru (iat dalam detik) tetap berlaku,
+// token lama yang dibuat sebelum detik ini otomatis ditolak oleh middleware.
+const nowToSecond = () => new Date(Math.floor(Date.now() / 1000) * 1000);
+
+const getMe = async (req, res) => {
+  try {
+    const u = await pool.query(
+      `SELECT id, username, full_name, role, is_active, created_at, last_login_at, password_changed_at, avatar
+       FROM users WHERE id = $1`,
+      [req.user.id]
+    );
+    if (!u.rows[0]) return res.status(404).json({ message: 'Akun tidak ditemukan.' });
+
+    // Riwayat input milik user ini (dibuat atau terakhir diubah olehnya)
+    const recent = await pool.query(
+      `SELECT * FROM (
+         SELECT 'produksi' AS jenis, id, tanggal::text AS tanggal, shift,
+                created_at, updated_at, (created_by = $1) AS dibuat
+         FROM (SELECT p.*, ROW_NUMBER() OVER (PARTITION BY tanggal, shift ORDER BY id DESC) AS rn
+               FROM produksi_harian p) p
+         WHERE rn = 1 AND (created_by = $1 OR updated_by = $1)
+         UNION ALL
+         SELECT 'wip' AS jenis, id, tanggal::text AS tanggal, shift,
+                created_at, updated_at, (created_by = $1) AS dibuat
+         FROM (SELECT w.*, ROW_NUMBER() OVER (PARTITION BY tanggal ORDER BY id DESC) AS rn
+               FROM wip_harian w) w
+         WHERE rn = 1 AND (created_by = $1 OR updated_by = $1)
+       ) x
+       ORDER BY COALESCE(updated_at, created_at) DESC NULLS LAST
+       LIMIT 8`,
+      [req.user.id]
+    );
+    const stats = await pool.query(
+      `SELECT
+         (SELECT COUNT(*) FROM produksi_harian WHERE (created_by = $1 OR updated_by = $1)
+            AND COALESCE(updated_at, created_at) >= date_trunc('month', NOW()))::int AS produksi_bulan_ini,
+         (SELECT COUNT(*) FROM wip_harian WHERE (created_by = $1 OR updated_by = $1)
+            AND COALESCE(updated_at, created_at) >= date_trunc('month', NOW()))::int AS wip_bulan_ini`,
+      [req.user.id]
+    );
+
+    return res.json({ user: u.rows[0], recent: recent.rows, stats: stats.rows[0] });
+  } catch (error) {
+    console.error('getMe error:', error);
+    return res.status(500).json({ message: 'Gagal memuat profil.' });
+  }
+};
+
+const updateMe = async (req, res) => {
+  const fullName = typeof req.body?.full_name === 'string' ? req.body.full_name.trim() : '';
+  if (!fullName) return res.status(400).json({ message: 'Nama lengkap wajib diisi.' });
+  if (fullName.length > 100) return res.status(400).json({ message: 'Nama lengkap maksimal 100 karakter.' });
+  try {
+    const r = await pool.query(
+      'UPDATE users SET full_name = $1 WHERE id = $2 RETURNING id, username, full_name, role',
+      [fullName, req.user.id]
+    );
+    return res.json({ message: 'Profil diperbarui.', user: r.rows[0] });
+  } catch (error) {
+    console.error('updateMe error:', error);
+    return res.status(500).json({ message: 'Gagal menyimpan profil.' });
+  }
+};
+
+const changePassword = async (req, res) => {
+  const current = typeof req.body?.current_password === 'string' ? req.body.current_password : '';
+  const next = typeof req.body?.new_password === 'string' ? req.body.new_password : '';
+  if (!current || !next) {
+    return res.status(400).json({ message: 'Password lama dan password baru wajib diisi.' });
+  }
+  if (next.length < PASSWORD_MIN) {
+    return res.status(400).json({ message: `Password baru minimal ${PASSWORD_MIN} karakter.` });
+  }
+  if (next.length > PASSWORD_MAX) {
+    return res.status(400).json({ message: `Password baru maksimal ${PASSWORD_MAX} karakter.` });
+  }
+  if (current.length > 200) return res.status(400).json({ message: 'Password lama salah.' });
+  if (next === current) {
+    return res.status(400).json({ message: 'Password baru harus berbeda dari password lama.' });
+  }
+  try {
+    const r = await pool.query('SELECT id, role, password_hash FROM users WHERE id = $1', [req.user.id]);
+    const user = r.rows[0];
+    if (!user) return res.status(404).json({ message: 'Akun tidak ditemukan.' });
+    const { ok } = await verifyPassword(current, user.password_hash);
+    if (!ok) return res.status(400).json({ message: 'Password lama salah.', field: 'current_password' });
+
+    const hash = await bcrypt.hash(next, BCRYPT_COST);
+    await pool.query(
+      'UPDATE users SET password_hash = $1, password_changed_at = $2 WHERE id = $3',
+      [hash, nowToSecond(), user.id]
+    );
+    // Sesi lain otomatis keluar; sesi ini dapat token baru supaya tetap masuk
+    return res.json({ message: 'Password berhasil diganti.', token: signToken(user) });
+  } catch (error) {
+    console.error('changePassword error:', error);
+    return res.status(500).json({ message: 'Gagal mengganti password.' });
+  }
+};
+
+// Foto profil: browser sudah memotong & mengecilkan gambar (±320 px). Server hanya menerima
+// data URL JPEG/PNG/WEBP yang kecil, supaya database tidak membengkak.
+const AVATAR_RE = /^data:image\/(jpeg|png|webp);base64,[A-Za-z0-9+/]+=*$/;
+const AVATAR_MAX = 400 * 1024; // panjang teks maksimal (±300 KB gambar)
+
+const updateAvatar = async (req, res) => {
+  const image = typeof req.body?.image === 'string' ? req.body.image : '';
+  if (!image || !AVATAR_RE.test(image)) {
+    return res.status(400).json({ message: 'Format foto tidak didukung. Gunakan JPG atau PNG.' });
+  }
+  if (image.length > AVATAR_MAX) {
+    return res.status(413).json({ message: 'Ukuran foto terlalu besar.' });
+  }
+  try {
+    await pool.query('UPDATE users SET avatar = $1 WHERE id = $2', [image, req.user.id]);
+    return res.json({ message: 'Foto profil diperbarui.', avatar: image });
+  } catch (error) {
+    console.error('updateAvatar error:', error);
+    return res.status(500).json({ message: 'Gagal menyimpan foto profil.' });
+  }
+};
+
+const deleteAvatar = async (req, res) => {
+  try {
+    await pool.query('UPDATE users SET avatar = NULL WHERE id = $1', [req.user.id]);
+    return res.json({ message: 'Foto profil dihapus.', avatar: null });
+  } catch (error) {
+    console.error('deleteAvatar error:', error);
+    return res.status(500).json({ message: 'Gagal menghapus foto profil.' });
+  }
+};
+
+module.exports = { login, getMe, updateMe, changePassword, updateAvatar, deleteAvatar, nowToSecond };

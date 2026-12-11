@@ -51,7 +51,7 @@ const LGREEN = 'D6EFE0';
 const GREY = 'F3F4F6';
 
 function titleBlock(sh, title, subtitle, extra) {
-  sh.set(0, 0, 'PT. SSM — LAPORAN PRODUKSI', { bold: true, size: 14, color: '11251B' });
+  sh.set(0, 0, 'CV. SSM — LAPORAN PRODUKSI', { bold: true, size: 14, color: '11251B' });
   sh.set(1, 0, title, { bold: true, size: 12 });
   sh.set(2, 0, subtitle, { size: 10, color: '4B5563' });
   if (extra) sh.set(3, 0, extra, { bold: true, size: 10, color: '14532D' });

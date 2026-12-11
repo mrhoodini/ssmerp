@@ -1,3 +1,41 @@
+/* ==========================================================================
+   SSMERP — dasar tampilan (warna, huruf, elemen form)
+   ========================================================================== */
+:root {
+  --brand-950: #0b1c13;
+  --brand-900: #11251b;
+  --brand-800: #14532d;
+  --brand-700: #166534;
+  --brand-600: #178a43;
+  --brand-500: #22a355;
+  --brand-100: #dff3e6;
+  --brand-50: #ecf7f0;
+  --accent: #d63a3d;          /* merah dari logo */
+  --bg: #f3f6f4;
+  --surface: #ffffff;
+  --surface-2: #f8faf9;
+  --border: #e3e9e5;
+  --border-strong: #d3dcd6;
+  --text: #15231b;
+  --text-2: #3a4a41;
+  --muted: #6b7a71;
+  --danger: #c8282b;
+  --danger-bg: #fef2f2;
+  --warn: #b45309;
+  --warn-bg: #fffbeb;
+  --info: #1d4ed8;
+  --info-bg: #eff6ff;
+  --radius: 12px;
+  --radius-sm: 8px;
+  --shadow-sm: 0 1px 2px rgba(16, 32, 24, 0.05);
+  --shadow: 0 1px 3px rgba(16, 32, 24, 0.06), 0 6px 16px rgba(16, 32, 24, 0.05);
+  --shadow-lg: 0 18px 48px rgba(16, 32, 24, 0.18);
+  --ring: 0 0 0 3px rgba(34, 163, 85, 0.18);
+  --font: "Segoe UI Variable Text", "Segoe UI", system-ui, -apple-system, Roboto, "Helvetica Neue", Arial, sans-serif;
+
+  /* tinggi bagian atas + bawah halaman (untuk area gulir isi halaman) */
+  --page-chrome: 132px;
+}
 
 * {
   margin: 0;
@@ -5,10 +43,17 @@
   box-sizing: border-box;
 }
 
+html {
+  -webkit-text-size-adjust: 100%;
+}
+
 body {
-  font-family: Arial, Helvetica, sans-serif;
-  background: #f4f7f5;
-  color: #1b2a22;
+  font-family: var(--font);
+  background: var(--bg);
+  color: var(--text);
+  line-height: 1.45;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
 }
 
 button {
@@ -16,7 +61,87 @@ button {
   font-family: inherit;
 }
 
+button:disabled {
+  cursor: not-allowed;
+}
+
 a {
   text-decoration: none;
   color: inherit;
+}
+
+input,
+select,
+textarea {
+  font-family: inherit;
+  color: inherit;
+}
+
+/* Fokus yang jelas untuk semua kolom isian (juga yang memakai style bawaan halaman) */
+input:not([type="checkbox"]):not([type="radio"]),
+select,
+textarea {
+  transition: border-color 0.15s ease, box-shadow 0.15s ease, background-color 0.15s ease;
+}
+
+input:not([type="checkbox"]):not([type="radio"]):focus,
+select:focus,
+textarea:focus {
+  outline: none;
+  border-color: var(--brand-500) !important;
+  box-shadow: var(--ring);
+}
+
+input:disabled,
+select:disabled,
+textarea:disabled {
+  background: var(--surface-2);
+  color: var(--muted);
+  cursor: not-allowed;
+}
+
+input[type="checkbox"],
+input[type="radio"] {
+  accent-color: var(--brand-600);
+}
+
+button:focus-visible,
+a:focus-visible,
+[role="button"]:focus-visible {
+  outline: 2px solid var(--brand-500);
+  outline-offset: 2px;
+}
+
+::placeholder {
+  color: #9aa8a0;
+}
+
+/* Scrollbar tipis & rapi (Chrome / Edge) */
+* {
+  scrollbar-width: thin;
+  scrollbar-color: #c6d2cb transparent;
+}
+*::-webkit-scrollbar {
+  width: 10px;
+  height: 10px;
+}
+*::-webkit-scrollbar-thumb {
+  background: #c6d2cb;
+  border-radius: 10px;
+  border: 2px solid transparent;
+  background-clip: padding-box;
+}
+*::-webkit-scrollbar-thumb:hover {
+  background: #a9b8af;
+  background-clip: padding-box;
+  border: 2px solid transparent;
+}
+
+::selection {
+  background: #bfe8cf;
+}
+
+/* Angka rata & sejajar di tabel */
+table {
+  font-variant-numeric: tabular-nums;
 }

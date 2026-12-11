@@ -1,101 +1,183 @@
-import { useState } from 'react';
-import { Lock, User } from 'lucide-react';
+import { useEffect, useState } from 'react';
+import { User, ClipboardList, Boxes, BarChart3, AlertCircle, Info, Loader2, ShieldCheck } from 'lucide-react';
 import logo from '../assets/logo-ssm.png';
+import PasswordInput from '../components/PasswordInput';
 
 const API_BASE =
   import.meta.env.VITE_API_URL || `http://${window.location.hostname}:5000`;
 
+const REMEMBER_KEY = 'ssmerp_remember_username';
+
 export default function LoginPage({ onLogin }) {
-  const [username, setUsername] = useState('');
+  const remembered = (() => {
+    try {
+      return localStorage.getItem(REMEMBER_KEY) || '';
+    } catch {
+      return '';
+    }
+  })();
+  const [username, setUsername] = useState(remembered);
   const [password, setPassword] = useState('');
+  const [remember, setRemember] = useState(!!remembered);
   const [error, setError] = useState('');
+  // Pesan dari sesi sebelumnya (mis. sesi habis / password diganti) — tampil sekali saja
+  const [notice] = useState(() => {
+    try {
+      return sessionStorage.getItem('ssmerp_login_notice') || '';
+    } catch {
+      return '';
+    }
+  });
+  const [showHelp, setShowHelp] = useState(false);
   const [loading, setLoading] = useState(false);
+
+  useEffect(() => {
+    try {
+      sessionStorage.removeItem('ssmerp_login_notice');
+    } catch {
+      /* abaikan */
+    }
+  }, []);
 
   const handleSubmit = async (e) => {
     e.preventDefault();
     setError('');
+    if (!username.trim() || !password) {
+      setError('Isi username dan password terlebih dahulu.');
+      return;
+    }
     setLoading(true);
 
     try {
       const res = await fetch(`${API_BASE}/api/auth/login`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ username, password }),
+        body: JSON.stringify({ username: username.trim(), password }),
       });
 
-      const data = await res.json();
+      const data = await res.json().catch(() => ({}));
 
       if (!res.ok) {
-        setError(data.message || 'Invalid username or password');
+        setError(data.message || 'Username atau password salah.');
+        setPassword('');
       } else {
+        try {
+          if (remember) localStorage.setItem(REMEMBER_KEY, username.trim());
+          else localStorage.removeItem(REMEMBER_KEY);
+        } catch {
+          /* abaikan */
+        }
         const sessionUser = { ...data.user, token: data.token };
         localStorage.setItem('ssmerp_user', JSON.stringify(sessionUser));
         onLogin(sessionUser);
       }
     } catch {
-      setError(`Cannot reach backend server at ${API_BASE} (make sure node src/server.js is running on port 5000).`);
+      setError('Tidak dapat terhubung ke server. Pastikan komputer server menyala dan perangkat ini terhubung ke jaringan kantor.');
     } finally {
       setLoading(false);
     }
   };
 
   return (
-    <div className="login-bg">
-      <form
-        className="login-card"
-        onSubmit={handleSubmit}
-        style={{ background: 'white', padding: '36px', borderRadius: '12px', width: '100%', maxWidth: '380px' }}
-      >
-        <div style={{ display: 'flex', alignItems: 'center', gap: '12px', marginBottom: '24px' }}>
-          <div className="brand-logo" style={{ width: '56px', height: '56px' }}>
-            <img src={logo} alt="Logo CV Sinar Sengon Mas" />
+    <div className="login-page">
+      <aside className="login-brand">
+        <div className="login-brand-inner">
+          <div className="login-logo">
+            <img src={logo} alt="Logo CV Sinar Sengon Mas" draggable="false" />
           </div>
-          <div>
-            <h2 style={{ fontSize: '20px' }}>SSMERP Login</h2>
-            <small style={{ color: '#8a9a90' }}>CV Sinar Sengon Mas — Internal</small>
-          </div>
+          <h1>SSMERP</h1>
+          <p className="login-tagline">Sistem Informasi Produksi &amp; PPIC</p>
+          <p className="login-company">CV Sinar Sengon Mas</p>
+
+          <ul className="login-features">
+            <li><span><ClipboardList size={18} /></span>Input produksi harian per shift</li>
+            <li><span><Boxes size={18} /></span>Stok WIP F/B, Core &amp; Plywood</li>
+            <li><span><BarChart3 size={18} /></span>Dashboard &amp; laporan Excel otomatis</li>
+          </ul>
         </div>
+        <small className="login-foot">© {new Date().getFullYear()} CV Sinar Sengon Mas · Khusus penggunaan internal</small>
+      </aside>
 
-        {error && (
-          <div style={{ background: '#fee2e2', color: '#b91c1c', padding: '10px', borderRadius: '6px', fontSize: '13px', marginBottom: '15px' }}>
-            {error}
+      <main className="login-main">
+        <form className="login-form" onSubmit={handleSubmit} noValidate>
+          <div className="login-mobile-brand">
+            <img src={logo} alt="" draggable="false" />
+            <div>
+              <strong>SSMERP</strong>
+              <small>CV Sinar Sengon Mas</small>
+            </div>
           </div>
-        )}
 
-        <div style={{ marginBottom: '15px' }}>
-          <label style={{ display: 'block', fontSize: '13px', marginBottom: '6px' }}>Username</label>
-          <div style={{ display: 'flex', alignItems: 'center', border: '1px solid #d1d5db', borderRadius: '7px', padding: '0 10px' }}>
-            <User size={16} color="#8a9a90" />
-            <input
-              type="text"
-              value={username}
-              onChange={(e) => setUsername(e.target.value)}
-              placeholder="e.g. admin"
-              style={{ border: 'none', outline: 'none', padding: '10px', width: '100%' }}
-              required
-            />
+          <h2>Masuk ke akun Anda</h2>
+          <p className="login-sub">Gunakan username dan password yang diberikan oleh admin.</p>
+
+          {notice && !error && (
+            <div className="alert alert-info" role="status">
+              <Info size={17} />
+              <span>{notice}</span>
+            </div>
+          )}
+          {error && (
+            <div className="alert alert-error" role="alert">
+              <AlertCircle size={17} />
+              <span>{error}</span>
+            </div>
+          )}
+
+          <div className="form-field">
+            <label htmlFor="login-username">Username</label>
+            <div className="field-wrap">
+              <User size={16} className="field-icon" />
+              <input
+                id="login-username"
+                type="text"
+                value={username}
+                onChange={(e) => setUsername(e.target.value)}
+                placeholder="Masukkan username"
+                autoComplete="username"
+                autoCapitalize="none"
+                spellCheck={false}
+                autoFocus={!remembered}
+              />
+            </div>
           </div>
-        </div>
 
-        <div style={{ marginBottom: '22px' }}>
-          <label style={{ display: 'block', fontSize: '13px', marginBottom: '6px' }}>Password</label>
-          <div style={{ display: 'flex', alignItems: 'center', border: '1px solid #d1d5db', borderRadius: '7px', padding: '0 10px' }}>
-            <Lock size={16} color="#8a9a90" />
-            <input
-              type="password"
+          <div className="form-field">
+            <label htmlFor="login-password">Password</label>
+            <PasswordInput
+              id="login-password"
               value={password}
               onChange={(e) => setPassword(e.target.value)}
-              placeholder="••••••••"
-              style={{ border: 'none', outline: 'none', padding: '10px', width: '100%' }}
-              required
+              placeholder="Masukkan password"
+              autoComplete="current-password"
+              autoFocus={!!remembered}
             />
           </div>
-        </div>
 
-        <button type="submit" disabled={loading} className="primary-button" style={{ width: '100%', fontWeight: 'bold' }}>
-          {loading ? 'Signing in...' : 'Sign In to Office ERP'}
-        </button>
-      </form>
+          <div className="login-row">
+            <label className="check">
+              <input type="checkbox" checked={remember} onChange={(e) => setRemember(e.target.checked)} />
+              <span>Ingat username</span>
+            </label>
+            <button type="button" className="link-btn" onClick={() => setShowHelp((v) => !v)} aria-expanded={showHelp}>
+              Lupa password?
+            </button>
+          </div>
+          {showHelp && (
+            <div className="alert alert-muted">
+              <ShieldCheck size={17} />
+              <span>
+                Hubungi <strong>admin</strong> atau <strong>owner</strong>. Mereka dapat mereset password Anda lewat
+                menu Manajemen User.
+              </span>
+            </div>
+          )}
+
+          <button type="submit" disabled={loading} className="btn btn-primary btn-block btn-lg">
+            {loading ? (<><Loader2 size={18} className="spin" /> Memeriksa…</>) : 'Masuk'}
+          </button>
+        </form>
+      </main>
     </div>
   );
 }

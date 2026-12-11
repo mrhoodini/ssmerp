@@ -12,6 +12,7 @@ import {
 } from 'lucide-react';
 import CalcInput from './CalcInput';
 
+import { confirmDialog } from '../lib/confirm';
 import {
   clearNewDraft,
   listDrafts,
@@ -305,7 +306,7 @@ const WIP_CSS = `
    WIP STOCK PAGE — responsif (PC / tablet / HP)
    ========================================================================== */
 .wip-scroll {
-  max-height: calc(100vh - 145px);
+  max-height: calc(100vh - var(--page-chrome, 145px));
   overflow-y: auto;
   padding-right: 8px;
   padding-bottom: 28px;
@@ -314,8 +315,8 @@ const WIP_CSS = `
 .wip-input {
   width: 100%;
   padding: 7px 9px;
-  border: 1px solid #d1d5db;
-  border-radius: 6px;
+  border: 1px solid #d3dcd6;
+  border-radius: 8px;
   font-size: 13px;
   font-family: inherit;
   background: white;
@@ -672,8 +673,8 @@ export default function WipStockPage() {
     });
   };
 
-  const handleDiscardDraft = (d) => {
-    if (!window.confirm(`Buang draft ${d.parsed.form.tanggal} yang belum disimpan?`)) return;
+  const handleDiscardDraft = async (d) => {
+    if (!(await confirmDialog({ title: 'Buang draft?', message: `Draft Stok WIP ${d.parsed.form.tanggal} yang belum disimpan akan dihapus dari browser ini.`, confirmText: 'Buang draft', danger: true }))) return;
     clearNewDraft(d.key);
   };
 
@@ -785,8 +786,8 @@ export default function WipStockPage() {
   };
 
   // Kosongkan SEMUA tab (F/B, Core, Plywood) + hapus draft + kembali ke tanggal hari ini
-  const handleResetAll = () => {
-    if (formHasData(form) && !window.confirm('Kosongkan semua tab (F/B, Core, Plywood) dan kembali ke tanggal hari ini?')) return;
+  const handleResetAll = async () => {
+    if (formHasData(form) && !(await confirmDialog({ title: 'Reset semua tab?', message: 'Semua tab (F/B, Core, Plywood) dikosongkan dan tanggal kembali ke hari ini.', confirmText: 'Reset', danger: true }))) return;
     clearNewDraft(getDraftKey(form.tanggal));
     setForm(createInitialWipState());
     setKruOpen({});
@@ -920,9 +921,9 @@ export default function WipStockPage() {
   const sectionTitleStyle = {
     fontSize: '15px',
     fontWeight: '700',
-    marginBottom: '12px',
-    paddingBottom: '8px',
-    borderBottom: '1px solid #e5e7eb',
+    marginBottom: '14px',
+    paddingBottom: '10px',
+    borderBottom: '1px solid #edf1ee',
     color: '#11251b',
   };
   const grid3Style = {
@@ -1222,8 +1223,8 @@ export default function WipStockPage() {
             {isDirty && (
               <button
                 type="button"
-                onClick={() => {
-                  if (!window.confirm('Buang semua perubahan edit yang belum disimpan dan muat ulang data dari server?')) return;
+                onClick={async () => {
+                  if (!(await confirmDialog({ title: 'Buang perubahan?', message: 'Semua perubahan edit yang belum disimpan dibuang, lalu data dimuat ulang dari server.', confirmText: 'Buang perubahan', danger: true }))) return;
                   removeEditDraft('wip', editId);
                   baselineRef.current = null;
                   setReloadTick((n) => n + 1);
@@ -1235,8 +1236,8 @@ export default function WipStockPage() {
             )}
             <button
               type="button"
-              onClick={() => {
-                if (isDirty && !window.confirm('Perubahan edit belum disimpan dan akan dibuang. Batalkan edit?')) return;
+              onClick={async () => {
+                if (isDirty && !(await confirmDialog({ title: 'Batalkan edit?', message: 'Perubahan edit yang belum disimpan akan dibuang.', confirmText: 'Batalkan edit', cancelText: 'Lanjut mengedit', danger: true }))) return;
                 removeEditDraft('wip', editId);
                 baselineRef.current = null;
                 navigate('/laporan');

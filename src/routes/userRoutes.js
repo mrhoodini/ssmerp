@@ -5,6 +5,7 @@ const {
   createUser,
   updateUserStatus,
   deleteUser,
+  resetUserPassword,
 } = require('../controllers/userController');
 const { authenticate, requireRole } = require('../middlewear/auth');
 
@@ -14,6 +15,7 @@ router.use(authenticate, requireRole('admin', 'owner'));
 router.get('/', getUsers);
 router.post('/', createUser);
 router.patch('/:id', updateUserStatus);
+router.patch('/:id/password', resetUserPassword);
 router.delete('/:id', deleteUser);
 
 module.exports = router;

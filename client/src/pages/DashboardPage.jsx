@@ -1,11 +1,12 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { NavLink } from 'react-router-dom';
 import {
-  RefreshCw, CheckCircle2, Circle, TrendingUp, TrendingDown, Minus, Factory, Flame, Combine, Wrench,
+  RefreshCw, TrendingUp, TrendingDown, Minus, Factory, Flame, Combine, Wrench,
   Layers, TreePine, Table2, ChevronDown, ArrowRight, Boxes,
 } from 'lucide-react';
 import PieChart, { THICKNESS_COLORS } from './PieChart';
 
+import { friendlyError } from '../lib/api';
 const API_BASE =
   import.meta.env.VITE_API_URL || `http://${window.location.hostname}:5000`;
 
@@ -377,15 +378,6 @@ function WipBars({ wip }) {
   );
 }
 
-function StatusDot({ done, label }) {
-  const Icon = done ? CheckCircle2 : Circle;
-  return (
-    <span className={`status-dot ${done ? 'done' : ''}`}>
-      <Icon size={15} /> {label}
-    </span>
-  );
-}
-
 // Tabel "Control Produksi" per hari + kolom Akumulasi (mengikuti sheet Excel)
 const CONTROL_ROWS = [
   { group: 'Kupas Log', rows: [
@@ -648,34 +640,20 @@ export function DashboardView({ data, presetId, periodText }) {
         </div>
       </div>
 
-      {/* Shift + status */}
-      <div className="two-col">
-        <div className="content-card">
-          <div className="card-heading" style={{ marginBottom: 14 }}>
-            <h3>Perbandingan Shift</h3>
-          </div>
-          <div className="shift-grid">
-            {['SHIFT A', 'SHIFT B'].map((s) => (
-              <div key={s} className="shift-card">
-                <div className="shift-name">{s}</div>
-                <div className="shift-row"><span>Output STBJ</span><strong>{fmt(data.shifts[s].stbjM3)} M³</strong></div>
-                <div className="shift-row"><span>Rendemen</span><strong>{fmt(data.shifts[s].rendemenPct)}%</strong></div>
-                <div className="shift-row"><span>Reject</span><strong style={{ color: data.shifts[s].rejectPct > 0 ? C.red : undefined }}>{fmt(data.shifts[s].rejectPct)}%</strong></div>
-              </div>
-            ))}
-          </div>
+      {/* Perbandingan shift */}
+      <div className="content-card dash-block">
+        <div className="card-heading" style={{ marginBottom: 14 }}>
+          <h3>Perbandingan Shift</h3>
         </div>
-
-        <div className="content-card">
-          <div className="card-heading" style={{ marginBottom: 14 }}>
-            <h3>Status Input Hari Ini</h3>
-            <small style={{ color: C.gray }}>{shortDate(data.todayStatus.tanggal)}</small>
-          </div>
-          <div className="status-list">
-            <StatusDot done={data.todayStatus.produksi['SHIFT A']} label="Produksi Shift A" />
-            <StatusDot done={data.todayStatus.produksi['SHIFT B']} label="Produksi Shift B" />
-            <StatusDot done={!!data.todayStatus.wip} label="Stok WIP (1x per hari)" />
-          </div>
+        <div className="shift-grid">
+          {['SHIFT A', 'SHIFT B'].map((s) => (
+            <div key={s} className="shift-card">
+              <div className="shift-name">{s}</div>
+              <div className="shift-row"><span>Output STBJ</span><strong>{fmt(data.shifts[s].stbjM3)} M³</strong></div>
+              <div className="shift-row"><span>Rendemen</span><strong>{fmt(data.shifts[s].rendemenPct)}%</strong></div>
+              <div className="shift-row"><span>Reject</span><strong style={{ color: data.shifts[s].rejectPct > 0 ? C.red : undefined }}>{fmt(data.shifts[s].rejectPct)}%</strong></div>
+            </div>
+          ))}
         </div>
       </div>
 
@@ -727,7 +705,7 @@ export default function DashboardPage() {
         if (!res.ok) throw new Error(json.message || `HTTP ${res.status}`);
         if (active) { setData(json); setUpdatedAt(new Date()); }
       } catch (e) {
-        if (active) setError(e.message || 'Gagal memuat dashboard.');
+        if (active) setError(friendlyError(e, 'Gagal memuat dashboard.'));
       } finally {
         if (active) setLoading(false);
       }

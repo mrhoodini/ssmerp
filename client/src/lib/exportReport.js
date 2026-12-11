@@ -93,7 +93,7 @@ export function printTable(tableEl, options = {}) {
   .sign .line { margin-top: 48px; border-top: 1px solid #111; padding-top: 2px; }
   .foot { margin-top: 10px; font-size: 9px; color: #6b7280; }
 </style></head><body>
-  <h1>PT. SSM — LAPORAN PRODUKSI</h1>
+  <h1>CV. SSM — LAPORAN PRODUKSI</h1>
   <h2>${escHtml(title)}</h2>
   <div class="sub">${escHtml(subtitle)}</div>
   ${extra ? `<div class="extra">${escHtml(extra)}</div>` : ''}

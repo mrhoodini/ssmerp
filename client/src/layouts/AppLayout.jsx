@@ -8,7 +8,16 @@ import {
   Users,
   LogOut,
   Menu,
+  UserCircle2,
+  KeyRound,
+  ChevronDown,
+  AlertTriangle,
 } from 'lucide-react';
+import NotificationBell from '../components/NotificationBell';
+import ConnectionBanner from '../components/ConnectionBanner';
+import ErrorBoundary from '../components/ErrorBoundary';
+import { ROLE_LABEL } from '../lib/api';
+import Avatar from '../components/Avatar';
 import logo from '../assets/logo-ssm.png';
 import { findEditDraftId, hasDraft, purgeEmptyDrafts, useDraftTick, useUnsavedDirty } from '../lib/unsavedGuard';
 
@@ -32,7 +41,24 @@ function makePieces() {
   });
 }
 
-export default function AppLayout({ user, onLogout }) {
+const PAGE_META = {
+  '/': { title: 'Dashboard', group: 'Utama' },
+  '/input-produksi': { title: 'Input Produksi Harian', group: 'Produksi' },
+  '/wip': { title: 'Stok WIP', group: 'Produksi' },
+  '/laporan': { title: 'Laporan', group: 'Laporan' },
+  '/users': { title: 'Manajemen User', group: 'Pengaturan' },
+  '/profil': { title: 'Profil Saya', group: 'Akun' },
+};
+
+
+const HARI = ['Minggu', 'Senin', 'Selasa', 'Rabu', 'Kamis', 'Jumat', 'Sabtu'];
+const BULAN = ['Januari', 'Februari', 'Maret', 'April', 'Mei', 'Juni', 'Juli', 'Agustus', 'September', 'Oktober', 'November', 'Desember'];
+const todayLabel = () => {
+  const d = new Date();
+  return `${HARI[d.getDay()]}, ${d.getDate()} ${BULAN[d.getMonth()]} ${d.getFullYear()}`;
+};
+
+export default function AppLayout({ user, onLogout, onUserUpdate }) {
   const [sidebarCollapsedRaw, setSidebarCollapsed] = useState(false);
   // HP / layar sempit: menu jadi laci (drawer) yang dibuka lewat tombol menu di atas
   const [isMobile, setIsMobile] = useState(() => typeof window !== 'undefined' && window.matchMedia('(max-width: 768px)').matches);
@@ -54,7 +80,7 @@ export default function AppLayout({ user, onLogout }) {
   useEffect(() => {
     purgeEmptyDrafts(); // bersihkan draft kosong / rusak sisa versi lama supaya titik kuning tidak nyangkut
   }, []);
-  const [leaveTarget, setLeaveTarget] = useState(null); // { to } atau { logout: true }
+  const [leaveTarget, setLeaveTarget] = useState(null); // { to, state? } atau { logout: true }
 
   // Edit yang tertunda (draft tersimpan) -> menu membawa user kembali ke edit itu, bukan form kosong.
   // Dibaca ulang tiap pindah halaman (location berubah) sehingga selalu terbaru.
@@ -82,7 +108,43 @@ export default function AppLayout({ user, onLogout }) {
     const target = leaveTarget;
     setLeaveTarget(null);
     if (target?.logout) onLogout();
-    else if (target?.to) navigate(target.to);
+    else if (target?.to) navigate(target.to, target.state ? { state: target.state } : undefined);
+  };
+
+  // Menu akun (kanan atas)
+  const [menuOpen, setMenuOpen] = useState(false);
+  const menuRef = useRef(null);
+  useEffect(() => {
+    if (!menuOpen) return undefined;
+    const onDoc = (e) => { if (menuRef.current && !menuRef.current.contains(e.target)) setMenuOpen(false); };
+    const onKey = (e) => { if (e.key === 'Escape') setMenuOpen(false); };
+    document.addEventListener('mousedown', onDoc);
+    document.addEventListener('keydown', onKey);
+    return () => {
+      document.removeEventListener('mousedown', onDoc);
+      document.removeEventListener('keydown', onKey);
+    };
+  }, [menuOpen]);
+  useEffect(() => { setMenuOpen(false); }, [location.pathname, location.hash]);
+
+  // Pindah halaman dari menu akun / bar bawah dengan peringatan "belum disimpan" yang sama
+  const goTo = (to, state) => {
+    setMenuOpen(false);
+    const path = to.split('#')[0].split('?')[0];
+    if (unsavedDirty && path !== location.pathname) {
+      setLeaveTarget({ to, state });
+      return;
+    }
+    navigate(to, state ? { state } : undefined);
+  };
+
+  // Klik aktivitas di lonceng -> buka Laporan pada tanggal itu + detail datanya (hanya lihat, bukan edit)
+  const openActivity = (item) => {
+    if (!item) {
+      goTo('/laporan');
+      return;
+    }
+    goTo('/laporan', { saved: { type: item.jenis, id: item.id, tanggal: item.tanggal, shift: item.shift } });
   };
 
     const [logoClicks, setLogoClicks] = useState(0);
@@ -134,10 +196,26 @@ export default function AppLayout({ user, onLogout }) {
 
   const displayName = user.full_name || user.name || user.username || 'User';
   const role = user.role || 'viewer';
+  const roleLabel = ROLE_LABEL[role] || role;
 
   const canInput = ['admin', 'operator'].includes(role);
   const canViewLaporan = ['admin', 'owner', 'operator', 'viewer'].includes(role);
   const canManageUsers = ['admin', 'owner'].includes(role);
+
+  const meta = PAGE_META[location.pathname] || { title: 'SSMERP', group: '' };
+  const showLabels = !sidebarCollapsed;
+
+  const navCls = ({ isActive }) => `nav-item ${isActive ? 'active' : ''}`;
+
+  // Bar navigasi bawah (khusus HP)
+  const bottomItems = [
+    { to: '/', label: 'Dashboard', icon: LayoutDashboard, show: true },
+    { to: pendingProduksiEdit ? `/input-produksi?edit=${pendingProduksiEdit}` : '/input-produksi', match: '/input-produksi', label: 'Produksi', icon: ClipboardList, show: canInput, dot: pendingProduksiEdit || pendingProduksiNew },
+    { to: pendingWipEdit ? `/wip?edit=${pendingWipEdit}` : '/wip', match: '/wip', label: 'Stok WIP', icon: Boxes, show: canInput, dot: pendingWipEdit || pendingWipNew },
+    { to: '/laporan', label: 'Laporan', icon: FileBarChart, show: canViewLaporan },
+    { to: '/users', label: 'User', icon: Users, show: canManageUsers && !canInput },
+    { to: '/profil', label: 'Profil', icon: UserCircle2, show: true },
+  ].filter((x) => x.show);
 
   return (
     <div className={`app-container ${sidebarCollapsed ? 'sidebar-collapsed' : ''} ${mobileOpen ? 'mobile-open' : ''}`}>
@@ -176,85 +254,83 @@ export default function AppLayout({ user, onLogout }) {
               </span>
             )}
           </div>
-          {!sidebarCollapsed && <h2>SSMERP</h2>}
+          {showLabels && (
+            <div className="brand-text">
+              <h2>SSMERP</h2>
+              <small>CV Sinar Sengon Mas</small>
+            </div>
+          )}
         </div>
 
-        {!sidebarCollapsed && <p className="menu-label">PRODUKSI & PPIC</p>}
-
-        <nav>
-          <NavLink
-            to="/"
-            onClick={(e) => guardNav(e, '/')}
-            end
-            title="Dashboard"
-            className={({ isActive }) => `nav-item ${isActive ? 'active' : ''}`}
-          >
+        <nav aria-label="Menu utama">
+          {showLabels && <p className="menu-label">UTAMA</p>}
+          <NavLink to="/" onClick={(e) => guardNav(e, '/')} end title="Dashboard" className={navCls}>
             <LayoutDashboard size={19} />
-            {!sidebarCollapsed && <span>Dashboard</span>}
+            {showLabels && <span>Dashboard</span>}
           </NavLink>
 
           {canInput && (
-            <NavLink
-              to={pendingProduksiEdit ? `/input-produksi?edit=${pendingProduksiEdit}` : '/input-produksi'}
-              onClick={(e) => guardNav(e, '/input-produksi')}
-              title={pendingProduksiEdit ? 'Input Produksi Harian — ada edit yang belum disimpan' : pendingProduksiNew ? 'Input Produksi Harian — ada input yang belum disimpan' : 'Input Produksi Harian'}
-              className={({ isActive }) => `nav-item ${isActive ? 'active' : ''}`}
-            >
-              <ClipboardList size={19} />
-              {!sidebarCollapsed && <span>Input Produksi Harian</span>}
-              {(pendingProduksiEdit || pendingProduksiNew) && <span className="edit-pending-dot" title="Belum disimpan" />}
-            </NavLink>
-          )}
-
-          {canInput && (
-            <NavLink
-              to={pendingWipEdit ? `/wip?edit=${pendingWipEdit}` : '/wip'}
-              onClick={(e) => guardNav(e, '/wip')}
-              title={pendingWipEdit ? 'Stok WIP — ada edit yang belum disimpan' : pendingWipNew ? 'Stok WIP — ada input yang belum disimpan' : 'Stok WIP (FB / Core / Ply)'}
-              className={({ isActive }) => `nav-item ${isActive ? 'active' : ''}`}
-            >
-              <Boxes size={19} />
-              {!sidebarCollapsed && <span>Stok WIP (FB / Core / Ply)</span>}
-              {(pendingWipEdit || pendingWipNew) && <span className="edit-pending-dot" title="Belum disimpan" />}
-            </NavLink>
+            <>
+              {showLabels && <p className="menu-label">PRODUKSI & PPIC</p>}
+              <NavLink
+                to={pendingProduksiEdit ? `/input-produksi?edit=${pendingProduksiEdit}` : '/input-produksi'}
+                onClick={(e) => guardNav(e, '/input-produksi')}
+                title={pendingProduksiEdit ? 'Input Produksi Harian — ada edit yang belum disimpan' : pendingProduksiNew ? 'Input Produksi Harian — ada input yang belum disimpan' : 'Input Produksi Harian'}
+                className={navCls}
+              >
+                <ClipboardList size={19} />
+                {showLabels && <span>Input Produksi Harian</span>}
+                {(pendingProduksiEdit || pendingProduksiNew) && <span className="edit-pending-dot" title="Belum disimpan" />}
+              </NavLink>
+              <NavLink
+                to={pendingWipEdit ? `/wip?edit=${pendingWipEdit}` : '/wip'}
+                onClick={(e) => guardNav(e, '/wip')}
+                title={pendingWipEdit ? 'Stok WIP — ada edit yang belum disimpan' : pendingWipNew ? 'Stok WIP — ada input yang belum disimpan' : 'Stok WIP (FB / Core / Ply)'}
+                className={navCls}
+              >
+                <Boxes size={19} />
+                {showLabels && <span>Stok WIP (FB / Core / Ply)</span>}
+                {(pendingWipEdit || pendingWipNew) && <span className="edit-pending-dot" title="Belum disimpan" />}
+              </NavLink>
+            </>
           )}
 
           {canViewLaporan && (
-            <NavLink
-              to="/laporan"
-              onClick={(e) => guardNav(e, '/laporan')}
-              title="Laporan"
-              className={({ isActive }) => `nav-item ${isActive ? 'active' : ''}`}
-            >
-              <FileBarChart size={19} />
-              {!sidebarCollapsed && <span>Laporan</span>}
-            </NavLink>
+            <>
+              {showLabels && <p className="menu-label">LAPORAN</p>}
+              <NavLink to="/laporan" onClick={(e) => guardNav(e, '/laporan')} title="Laporan" className={navCls}>
+                <FileBarChart size={19} />
+                {showLabels && <span>Laporan</span>}
+              </NavLink>
+            </>
           )}
 
+          {showLabels && <p className="menu-label">AKUN & PENGATURAN</p>}
+          <NavLink to="/profil" onClick={(e) => guardNav(e, '/profil')} title="Profil Saya" className={navCls}>
+            <UserCircle2 size={19} />
+            {showLabels && <span>Profil Saya</span>}
+          </NavLink>
           {canManageUsers && (
-            <NavLink
-              to="/users"
-              onClick={(e) => guardNav(e, '/users')}
-              title="Manajemen User"
-              className={({ isActive }) => `nav-item ${isActive ? 'active' : ''}`}
-            >
+            <NavLink to="/users" onClick={(e) => guardNav(e, '/users')} title="Manajemen User" className={navCls}>
               <Users size={19} />
-              {!sidebarCollapsed && <span>Manajemen User</span>}
+              {showLabels && <span>Manajemen User</span>}
             </NavLink>
           )}
         </nav>
 
         <div className="sidebar-bottom">
-          <button
-            type="button"
-            onClick={handleLogoutClick}
-            title="Keluar"
-            className="nav-item"
-            style={{ background: 'none', border: 'none', width: '100%' }}
-          >
-            <LogOut size={19} />
-            {!sidebarCollapsed && <span>Keluar</span>}
-          </button>
+          <div className="side-user" title={`${displayName} · ${roleLabel}`}>
+            <Avatar name={displayName} src={user.avatar} className="avatar-sm" />
+            {showLabels && (
+              <div className="side-user-text">
+                <strong>{displayName}</strong>
+                <small>{roleLabel}</small>
+              </div>
+            )}
+            <button type="button" onClick={handleLogoutClick} title="Keluar" aria-label="Keluar" className="side-logout">
+              <LogOut size={17} />
+            </button>
+          </div>
         </div>
       </aside>
 
@@ -263,82 +339,122 @@ export default function AppLayout({ user, onLogout }) {
           <div className="topbar-left">
             <button
               type="button"
+              className="icon-btn"
               onClick={() => (isMobile ? setMobileOpen((o) => !o) : setSidebarCollapsed((prev) => !prev))}
-              aria-label="Toggle menu samping"
+              aria-label="Buka/tutup menu samping"
               title="Buka/Tutup Menu"
-              style={{
-                background: 'transparent',
-                border: 'none',
-                cursor: 'pointer',
-                display: 'inline-flex',
-                alignItems: 'center',
-                justifyContent: 'center',
-                padding: '6px',
-                borderRadius: '6px',
-                color: 'inherit',
-              }}
             >
-              <Menu size={22} />
+              <Menu size={21} />
             </button>
-            <span>CV Sinar Sengon Mas — ERP</span>
+            <div className="topbar-title">
+              <span className="crumb">{meta.group ? `${meta.group} / ` : ''}<b>{meta.title}</b></span>
+              <small>{todayLabel()}</small>
+            </div>
           </div>
 
           <div className="topbar-right">
-            <div className="profile">
-              <div className="avatar">{displayName[0].toUpperCase()}</div>
-              <div>
-                <strong>{displayName}</strong>
-                <small>{role}</small>
-              </div>
+            <NotificationBell user={user} onOpenItem={openActivity} />
+            <div className="menu-anchor" ref={menuRef}>
+              <button
+                type="button"
+                className={`account-btn ${menuOpen ? 'open' : ''}`}
+                onClick={() => setMenuOpen((o) => !o)}
+                aria-haspopup="menu"
+                aria-expanded={menuOpen}
+                aria-label="Menu akun"
+              >
+                <Avatar name={displayName} src={user.avatar} />
+                <div className="account-text">
+                  <strong>{displayName}</strong>
+                  <small>{roleLabel}</small>
+                </div>
+                <ChevronDown size={16} className="account-chev" />
+              </button>
+              {menuOpen && (
+                <div className="popover account-pop" role="menu">
+                  <div className="account-pop-head">
+                    <Avatar name={displayName} src={user.avatar} className="avatar-lg" />
+                    <div>
+                      <strong>{displayName}</strong>
+                      <small>@{user.username} · {roleLabel}</small>
+                    </div>
+                  </div>
+                  <button type="button" role="menuitem" className="menu-item" onClick={() => goTo('/profil')}>
+                    <UserCircle2 size={17} /> Profil Saya
+                  </button>
+                  <button type="button" role="menuitem" className="menu-item" onClick={() => goTo('/profil#password')}>
+                    <KeyRound size={17} /> Ganti Password
+                  </button>
+                  {canManageUsers && (
+                    <button type="button" role="menuitem" className="menu-item" onClick={() => goTo('/users')}>
+                      <Users size={17} /> Manajemen User
+                    </button>
+                  )}
+                  <div className="menu-sep" />
+                  <button type="button" role="menuitem" className="menu-item danger" onClick={() => { setMenuOpen(false); handleLogoutClick(); }}>
+                    <LogOut size={17} /> Keluar
+                  </button>
+                </div>
+              )}
             </div>
           </div>
         </header>
 
+        <ConnectionBanner />
+
         <section className="dashboard-content">
           <div key={location.pathname} className="page-enter">
-            <Outlet />
+            <ErrorBoundary key={location.pathname}>
+              <Outlet context={{ user, onUserUpdate }} />
+            </ErrorBoundary>
           </div>
         </section>
       </main>
+
+      <nav className="bottom-nav" aria-label="Navigasi cepat">
+        {bottomItems.map((it) => {
+          const Icon = it.icon;
+          const path = it.match || it.to;
+          const active = path === '/' ? location.pathname === '/' : location.pathname.startsWith(path);
+          return (
+            <NavLink
+              key={it.label}
+              to={it.to}
+              onClick={(e) => guardNav(e, path)}
+              className={`bn-item ${active ? 'active' : ''}`}
+            >
+              <span className="bn-icon">
+                <Icon size={21} />
+                {it.dot && <span className="bn-dot" />}
+              </span>
+              <span>{it.label}</span>
+            </NavLink>
+          );
+        })}
+      </nav>
+
       {leaveTarget && (
-        <div
-          role="dialog"
-          aria-modal="true"
-          aria-labelledby="leave-title"
-          onClick={() => setLeaveTarget(null)}
-          style={{
-            position: 'fixed', inset: 0, zIndex: 1000, background: 'rgba(15,23,42,0.45)',
-            display: 'flex', alignItems: 'center', justifyContent: 'center', padding: '16px',
-          }}
-        >
+        <div className="modal-backdrop" role="presentation" onMouseDown={() => setLeaveTarget(null)}>
           <div
-            onClick={(e) => e.stopPropagation()}
-            style={{
-              background: 'white', borderRadius: '12px', padding: '20px 22px', maxWidth: '440px', width: '100%',
-              boxShadow: '0 20px 50px rgba(0,0,0,0.25)',
-            }}
+            className="modal-card confirm-card"
+            role="alertdialog"
+            aria-modal="true"
+            aria-labelledby="leave-title"
+            onMouseDown={(e) => e.stopPropagation()}
           >
-            <h3 id="leave-title" style={{ margin: '0 0 8px', fontSize: '16px', color: '#92400e' }}>
-              Perubahan belum disimpan
-            </h3>
-            <p style={{ margin: '0 0 16px', fontSize: '13px', lineHeight: 1.5, color: '#374151' }}>
-              Isian di halaman ini belum disimpan ke server. Isian tersimpan otomatis di browser ini — buka
-              menu yang sama lagi untuk melanjutkan. Data baru masuk ke laporan setelah Anda menekan tombol Simpan.
-            </p>
-            <div style={{ display: 'flex', gap: '8px', justifyContent: 'flex-end', flexWrap: 'wrap' }}>
-              <button
-                type="button"
-                onClick={confirmLeave}
-                style={{ padding: '8px 14px', borderRadius: '8px', border: '1px solid #d1d5db', background: 'white', fontSize: '13px', cursor: 'pointer' }}
-              >
+            <div className="confirm-icon warn"><AlertTriangle size={22} /></div>
+            <div className="confirm-text">
+              <h3 id="leave-title">Perubahan belum disimpan</h3>
+              <p>
+                Isian di halaman ini belum disimpan ke server. Isian tersimpan otomatis di browser ini — buka
+                menu yang sama lagi untuk melanjutkan. Data baru masuk ke laporan setelah Anda menekan tombol Simpan.
+              </p>
+            </div>
+            <div className="modal-actions">
+              <button type="button" className="btn btn-secondary" onClick={confirmLeave}>
                 {leaveTarget.logout ? 'Tetap keluar' : 'Pindah halaman'}
               </button>
-              <button
-                type="button"
-                autoFocus
-                onClick={() => setLeaveTarget(null)}
-                style={{ padding: '8px 14px', borderRadius: '8px', border: 'none', background: '#14532d', color: 'white', fontSize: '13px', fontWeight: 600, cursor: 'pointer' }}
-              >
+              <button type="button" className="btn btn-primary" autoFocus onClick={() => setLeaveTarget(null)}>
                 Lanjut mengedit
               </button>
             </div>

@@ -42,13 +42,18 @@ const authenticate = async (req, res, next) => {
     }
 
     const result = await pool.query(
-      'SELECT id, username, full_name, role, is_active FROM users WHERE id = $1',
+      'SELECT id, username, full_name, role, is_active, password_changed_at FROM users WHERE id = $1',
       [payload.sub]
     );
     const user = result.rows[0];
     if (!user || !user.is_active) {
       return res.status(401).json({ message: 'Akun tidak aktif atau tidak ditemukan.' });
     }
+    // Password diganti / direset setelah token ini dibuat -> sesi lama tidak berlaku lagi
+    if (user.password_changed_at && payload.iat < Math.floor(new Date(user.password_changed_at).getTime() / 1000)) {
+      return res.status(401).json({ message: 'Password akun ini sudah diganti. Silakan login ulang.' });
+    }
+    delete user.password_changed_at;
 
     req.user = user;
     return next();

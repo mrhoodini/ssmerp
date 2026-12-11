@@ -2,6 +2,7 @@ import CalcInput from './CalcInput';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { LOKASI_KAMPUNG, lokasiHasData, sumLokasi } from '../lib/kampungLokasiWeb';
+import { confirmDialog } from '../lib/confirm';
 import {
   Save,
   RotateCcw,
@@ -1163,8 +1164,8 @@ export default function InputProduksiPage() {
     });
   };
 
-  const handleDiscardDraft = (d) => {
-    if (!window.confirm(`Buang draft ${d.parsed.form.tanggal} (${d.parsed.form.shift}) yang belum disimpan?`)) return;
+  const handleDiscardDraft = async (d) => {
+    if (!(await confirmDialog({ title: 'Buang draft?', message: `Draft ${d.parsed.form.tanggal} (${d.parsed.form.shift}) yang belum disimpan akan dihapus dari browser ini.`, confirmText: 'Buang draft', danger: true }))) return;
     clearNewDraft(d.key);
   };
 
@@ -1253,8 +1254,8 @@ export default function InputProduksiPage() {
       },
     }));
   const setLokasiBelumRepair = (key, value) => updateLokasiBelumRepair((cur) => ({ ...cur, [key]: value }));
-  const clearLokasiBelumRepair = () => {
-    if (!window.confirm('Kosongkan semua isian Belum Repair per lokasi?')) return;
+  const clearLokasiBelumRepair = async () => {
+    if (!(await confirmDialog({ title: 'Kosongkan isian?', message: 'Semua isian Belum Repair per lokasi akan dikosongkan.', confirmText: 'Kosongkan', danger: true }))) return;
     updateLokasiBelumRepair(() => Object.fromEntries(LOKASI_KAMPUNG.map((l) => [l.key, ''])));
   };
   // Tempel satu kolom angka dari Excel: mengisi ke bawah mulai dari lokasi yang sedang difokus
@@ -1563,8 +1564,8 @@ export default function InputProduksiPage() {
   const rkRendemen = rkBahanDiproses > 0 ? (parseDec(rk.hasilRepair) / rkBahanDiproses) * 100 : 0;
   const rkHasData = countFilled(rk) > 0; // countFilled ikut membaca objek bersarang (rincian lokasi)
 
-  const handleReset = () => {
-    if (formHasData(form) && !window.confirm('Kosongkan semua isian di halaman ini dan kembali ke tanggal hari ini?')) return;
+  const handleReset = async () => {
+    if (formHasData(form) && !(await confirmDialog({ title: 'Reset form?', message: 'Semua isian di halaman ini dikosongkan dan tanggal kembali ke hari ini.', confirmText: 'Reset', danger: true }))) return;
     clearNewDraft(getDraftKey(form.tanggal, form.shift));
     // kembali ke kondisi awal: tanggal hari ini + SHIFT A
     setForm(createInitialState());
@@ -1734,7 +1735,7 @@ export default function InputProduksiPage() {
   };
 
   const scrollContainerStyle = {
-    maxHeight: 'calc(100vh - 145px)',
+    maxHeight: 'calc(100vh - var(--page-chrome, 145px))',
     overflowY: 'auto',
     paddingRight: '8px',
     paddingBottom: '28px',
@@ -1744,9 +1745,9 @@ export default function InputProduksiPage() {
   const sectionTitleStyle = {
     fontSize: '15px',
     fontWeight: '700',
-    marginBottom: '12px',
-    paddingBottom: '8px',
-    borderBottom: '1px solid #e5e7eb',
+    marginBottom: '14px',
+    paddingBottom: '10px',
+    borderBottom: '1px solid #edf1ee',
     color: '#11251b',
   };
   const grid3Style = {
@@ -1764,9 +1765,10 @@ export default function InputProduksiPage() {
   const inputStyle = {
     width: '100%',
     padding: '8px 10px',
-    border: '1px solid #d1d5db',
-    borderRadius: '6px',
+    border: '1px solid #d3dcd6',
+    borderRadius: '8px',
     fontSize: '13px',
+    background: 'white',
   };
   const summaryPillStyle = {
     background: '#f3f4f6',
@@ -2036,8 +2038,8 @@ export default function InputProduksiPage() {
             {isDirty && (
               <button
                 type="button"
-                onClick={() => {
-                  if (!window.confirm('Buang semua perubahan edit yang belum disimpan dan muat ulang data dari server?')) return;
+                onClick={async () => {
+                  if (!(await confirmDialog({ title: 'Buang perubahan?', message: 'Semua perubahan edit yang belum disimpan dibuang, lalu data dimuat ulang dari server.', confirmText: 'Buang perubahan', danger: true }))) return;
                   removeEditDraft('produksi', editId);
                   baselineRef.current = null;
                   setReloadTick((n) => n + 1);
@@ -2049,8 +2051,8 @@ export default function InputProduksiPage() {
             )}
             <button
               type="button"
-              onClick={() => {
-                if (isDirty && !window.confirm('Perubahan edit belum disimpan dan akan dibuang. Batalkan edit?')) return;
+              onClick={async () => {
+                if (isDirty && !(await confirmDialog({ title: 'Batalkan edit?', message: 'Perubahan edit yang belum disimpan akan dibuang.', confirmText: 'Batalkan edit', cancelText: 'Lanjut mengedit', danger: true }))) return;
                 removeEditDraft('produksi', editId);
                 baselineRef.current = null;
                 navigate('/laporan');
@@ -2065,7 +2067,7 @@ export default function InputProduksiPage() {
         <div className="welcome-section">
           {/* Teks judul boleh menyusut & turun baris; tombol di kanan tidak ikut turun saat sidebar dibuka */}
           <div style={{ flexGrow: 1, flexShrink: 1, minWidth: 0, paddingRight: '16px' }}>
-            <h1>Input Produksi Harian — SSMERP</h1>
+            <h1>Input Produksi Harian</h1>
             <p>Semua kolom bersifat opsional (kosongkan jika tidak ada item pada shift/hari tersebut). Mendukung angka desimal.</p>
           </div>
           <div style={{ display: 'flex', gap: '10px', alignItems: 'center', flexWrap: 'wrap', flexShrink: 0, maxWidth: '100%' }}>

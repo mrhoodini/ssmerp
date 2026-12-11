@@ -1,6 +1,8 @@
 // Otomatis menambahkan token login (Authorization: Bearer ...) ke SEMUA request ke API,
 // dan otomatis logout kalau server menjawab 401 (sesi habis / akun dinonaktifkan).
 // Dengan begini setiap halaman tidak perlu mengurus header sendiri.
+import { reportNet } from './net';
+
 const API_BASE =
   import.meta.env.VITE_API_URL || `http://${window.location.hostname}:5000`;
 
@@ -32,9 +34,29 @@ export function installAuthFetch() {
       if (token) headers.set('Authorization', `Bearer ${token}`);
     }
 
-    const res = await originalFetch(input, { ...init, headers });
+    let res;
+    try {
+      res = await originalFetch(input, { ...init, headers });
+    } catch (err) {
+      // Server tidak bisa dihubungi (mati / jaringan putus) -> tampilkan banner koneksi
+      if (err?.name !== 'AbortError') reportNet(false);
+      throw err;
+    }
+    reportNet(true);
 
     if (res.status === 401 && !isLogin) {
+      // Simpan alasan supaya halaman login bisa menjelaskan kenapa harus masuk lagi
+      let reason = '';
+      try {
+        reason = (await res.clone().json())?.message || '';
+      } catch {
+        /* abaikan */
+      }
+      try {
+        sessionStorage.setItem('ssmerp_login_notice', reason || 'Sesi Anda telah berakhir. Silakan masuk kembali.');
+      } catch {
+        /* abaikan */
+      }
       localStorage.removeItem('ssmerp_user');
       window.location.reload();
     }

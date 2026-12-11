@@ -18,7 +18,7 @@ const FORBIDDEN = { message: 'Anda tidak memiliki izin untuk mengelola user deng
 const getUsers = async (req, res) => {
   try {
     const result = await pool.query(
-      'SELECT id, full_name, username, role, is_active FROM users ORDER BY id ASC'
+      'SELECT id, full_name, username, role, is_active, created_at, last_login_at, avatar FROM users ORDER BY id ASC'
     );
     return res.json({ users: result.rows });
   } catch (err) {
@@ -147,7 +147,36 @@ const deleteUser = async (req, res) => {
   }
 };
 
+// Reset password user lain (mis. karyawan lupa password). Sesi lama user tsb otomatis keluar.
+const resetUserPassword = async (req, res) => {
+  try {
+    const userId = Number(req.params.id);
+    if (!Number.isInteger(userId) || userId <= 0) {
+      return res.status(400).json({ message: 'ID user tidak valid.' });
+    }
+    if (userId === req.user.id) {
+      return res.status(400).json({ message: 'Untuk akun Anda sendiri, ganti password lewat halaman Profil.' });
+    }
+    const password = String(req.body.password || '');
+    if (password.length < 8) return res.status(400).json({ message: 'Password minimal 8 karakter.' });
+    if (password.length > 72) return res.status(400).json({ message: 'Password maksimal 72 karakter.' });
+
+    const target = await pool.query('SELECT id, role, username FROM users WHERE id = $1', [userId]);
+    if (target.rows.length === 0) return res.status(404).json({ message: 'User tidak ditemukan.' });
+    if (!canManageRole(req.user.role, target.rows[0].role)) return res.status(403).json(FORBIDDEN);
+
+    const passwordHash = await bcrypt.hash(password, BCRYPT_COST);
+    const changedAt = new Date(Math.floor(Date.now() / 1000) * 1000);
+    await pool.query('UPDATE users SET password_hash = $1, password_changed_at = $2 WHERE id = $3', [passwordHash, changedAt, userId]);
+    return res.json({ message: `Password user "${target.rows[0].username}" berhasil direset.` });
+  } catch (err) {
+    console.error('Error resetting password:', err);
+    return res.status(500).json({ message: 'Gagal mereset password.' });
+  }
+};
+
 module.exports = {
+  resetUserPassword,
   getUsers,
   createUser,
   updateUserStatus,
