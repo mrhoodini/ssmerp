@@ -127,6 +127,8 @@ const RATIO_RULES = [
 // ---------------------------------------------------------------------------
 const R = (label, pcs, t, w, l) => ({ label, pcs: dec(pcs), m3: calcM3(pcs, t, w, l) });
 const keep = (r) => dec(r.pcs) !== 0 || dec(r.m3) !== 0 || !!r.text || !!r.ket;
+// 5.1 Total Cycle: Platen = Jumlah cycle × 18 (sama dengan halaman Input Produksi)
+const PLATEN_PER_CYCLE = 18;
 const cm = (label, v) => ({ label, text: dec(v) ? `${fmt2(v)} cm` : '' });
 // Rata-rata Ø = SQRT(M³ / 0.7854 / Pcs / 2.6) * 100 (sama dengan Excel); jika Pcs/M³ kosong pakai nilai tersimpan
 const diaCm = (m3, pcs, stored) => {
@@ -280,6 +282,15 @@ function buildProduksi(f) {
       rr('Rendemen Press Dryer Core (Output ÷ Input)', dryerOutM3, dryerInM3),
     ] },
   ]));
+  // 5.1 Total Cycle: Jumlah cycle (input) & Platen = Jumlah × 18 (otomatis)
+  const cnt = (label, v, unit) => ({ label, text: dec(v) ? `${fmtPcs(v)} ${unit}` : '' });
+  push(veneer, mkSection('5.1 Total Cycle', [{
+    noSub: true,
+    rows: [
+      cnt('Jumlah', f.totalCycle, 'Cycle'),
+      cnt(`Platen (Jumlah × ${PLATEN_PER_CYCLE})`, dec(f.totalCycle) * PLATEN_PER_CYCLE, 'Platen'),
+    ],
+  }], { total: false }));
 
   [['cb18', '6.1 Core Builder (1.8 mm)', 1.8], ['cb27', '6.2 Core Builder (2.7 mm)', 2.7]].forEach(([p, title, t]) => {
     const inM3 = calcM3(f[`${p}InputPcs`], t, 1220, 1220);
@@ -340,6 +351,9 @@ function buildProduksi(f) {
   }
 
   push(veneer, mkSection('7.2 Repair Back Pabrik', thick3(f.repairBackPabrik)));
+  // Pcs per Meja = Total Pcs ÷ Jumlah meja (otomatis)
+  const perMeja = (label, pcs, meja) => ({ label, text: dec(meja) > 0 && pcs > 0 ? `${fmt2(pcs / dec(meja))} Pcs/Meja` : '' });
+  push(veneer, mkSection('7.3 Jumlah Meja Repair Back', [{ noSub: true, rows: [cnt('Jumlah', f.jumlahMejaRepairBack, 'Meja'), perMeja('Pcs per Meja (Total Pcs 7.2 ÷ Jumlah)', ['0.4','0.5','0.6'].reduce((s, t) => s + dec(f.repairBackPabrik?.[t]), 0), f.jumlahMejaRepairBack)] }], { total: false }));
   push(veneer, mkSection('9. Input Repair Core', [{
     rows: [
       R('1.8 mm — Dari CB', f.inputRepairCore?.core_18_cb, 1.8),
@@ -355,6 +369,7 @@ function buildProduksi(f) {
       ['core_27_local', '2.7 mm — Local', 2.7], ['core_27_export', '2.7 mm — Export', 2.7],
     ].map(([k, label, t]) => R(label, f.outputRepairCore?.[k], t)),
   }]));
+  push(veneer, mkSection('9.2 Jumlah Meja Repair Core', [{ noSub: true, rows: [cnt('Jumlah', f.jumlahMejaRepairCore, 'Meja'), perMeja('Pcs per Meja (Total Pcs 9.1 ÷ Jumlah)', ['core_18_langsung','core_18_local','core_18_export','core_27_langsung','core_27_local','core_27_export'].reduce((s, k) => s + dec(f.outputRepairCore?.[k]), 0), f.jumlahMejaRepairCore)] }], { total: false }));
   push(veneer, mkSection('10. Grading F/B-LC', ['0.4', '0.5', '0.6'].map((t) => ({
     title: `F/B ${t} mm`,
     rows: [['uty', 'Uty'], ['uty_export', 'Uty Export'], ['uty1', 'Uty1'], ['back_export', 'Back Export'], ['back', 'Back']]

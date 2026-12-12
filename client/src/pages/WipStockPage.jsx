@@ -11,6 +11,7 @@ import {
   ChevronRight,
 } from 'lucide-react';
 import CalcInput from './CalcInput';
+import DateQuick from '../components/DateQuick';
 
 import { confirmDialog } from '../lib/confirm';
 import {
@@ -1515,6 +1516,7 @@ export default function WipStockPage() {
                   className="wip-input"
                   required
                 />
+                <DateQuick value={form.tanggal} onPick={(v) => setForm((prev) => ({ ...prev, tanggal: v }))} />
               </div>
               <div>
                 <label style={labelStyle}>Catatan WIP (opsional)</label>

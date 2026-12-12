@@ -27,6 +27,7 @@ import DetailExportButton from './DetailExportButton';
 import { fbRendemen } from '../lib/fbRendemen';
 
 import { confirmDialog } from '../lib/confirm';
+import { accessOf } from '../lib/roles';
 const API_BASE =
   import.meta.env.VITE_API_URL || `http://${window.location.hostname}:5000`;
 
@@ -259,7 +260,7 @@ export default function LaporanPage() {
   const openedSavedRef = useRef(false);
   const listTableRef = useRef(null);
   const currentUser = getCurrentUser();
-  const canEditOrDelete = ['admin', 'operator'].includes(currentUser?.role);
+  const canEditOrDelete = accessOf(currentUser).canInput;
   const authHeaders = useMemo(
     () => (currentUser?.token ? { Authorization: `Bearer ${currentUser.token}` } : {}),
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -827,7 +828,7 @@ export default function LaporanPage() {
           </div>
         )}
 
-        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(190px, 100%), 1fr))', gap: '12px' }}>
+        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(min(170px, 100%), 180px))', gap: '12px' }}>
           {periodMode === 'harian' && (
             <div>
               <label style={fieldLabel}>Tanggal</label>

@@ -32,7 +32,7 @@ export function getSessionUser() {
   }
 }
 
-export const ROLE_LABEL = { admin: 'Admin', owner: 'Owner', operator: 'Operator', viewer: 'Viewer' };
+export { ROLE_LABEL } from './roles';
 
 export const initialsOf = (name) =>
   String(name || 'U')

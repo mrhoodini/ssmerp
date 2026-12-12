@@ -11,13 +11,21 @@ import {
   UserCircle2,
   KeyRound,
   ChevronDown,
+  ChevronRight,
   AlertTriangle,
+  Factory,
+  Warehouse,
+  PackagePlus,
+  PackageMinus,
+  ClipboardCheck,
+  Wrench,
 } from 'lucide-react';
 import NotificationBell from '../components/NotificationBell';
 import ConnectionBanner from '../components/ConnectionBanner';
 import ErrorBoundary from '../components/ErrorBoundary';
-import { ROLE_LABEL } from '../lib/api';
+import { accessOf, roleLabels } from '../lib/roles';
 import { usePresenceHeartbeat } from '../lib/presence';
+import { useLiveDoingValue } from '../lib/liveActivity';
 import Avatar from '../components/Avatar';
 import logo from '../assets/logo-ssm.png';
 import { findEditDraftId, hasDraft, purgeEmptyDrafts, useDraftTick, useUnsavedDirty } from '../lib/unsavedGuard';
@@ -45,9 +53,13 @@ function makePieces() {
 // mod = warna khas tiap menu (lihat [data-mod] di App.css): hijau, biru, oranye, ungu, toska, merah
 const PAGE_META = {
   '/': { title: 'Dashboard', group: 'Utama', mod: 'dash', icon: LayoutDashboard },
-  '/input-produksi': { title: 'Input Produksi Harian', group: 'Produksi', mod: 'prod', icon: ClipboardList },
-  '/wip': { title: 'Stok WIP', group: 'Produksi', mod: 'wip', icon: Boxes },
-  '/laporan': { title: 'Laporan', group: 'Laporan', mod: 'lap', icon: FileBarChart },
+  '/input-produksi': { title: 'Input Produksi Harian', group: 'Produksi & WIP Stok', mod: 'prod', icon: ClipboardList },
+  '/wip': { title: 'Stok WIP', group: 'Produksi & WIP Stok', mod: 'wip', icon: Boxes },
+  '/laporan': { title: 'Laporan Produksi & WIP', group: 'Produksi & WIP Stok', mod: 'lap', icon: FileBarChart },
+  '/master-gudang': { title: 'Master Gudang', group: 'Inventory SPBP', mod: 'gud', icon: Warehouse },
+  '/transaksi-masuk': { title: 'Transaksi Masuk', group: 'Inventory SPBP', mod: 'gin', icon: PackagePlus },
+  '/transaksi-keluar': { title: 'Transaksi Keluar', group: 'Inventory SPBP', mod: 'gout', icon: PackageMinus },
+  '/laporan-gudang': { title: 'Laporan Gudang', group: 'Inventory SPBP', mod: 'glap', icon: ClipboardCheck },
   '/users': { title: 'Manajemen User', group: 'Pengaturan', mod: 'user', icon: Users },
   '/profil': { title: 'Profil Saya', group: 'Akun', mod: 'prof', icon: UserCircle2 },
 };
@@ -61,7 +73,6 @@ const todayLabel = () => {
 };
 
 export default function AppLayout({ user, onLogout, onUserUpdate }) {
-  usePresenceHeartbeat(!!user?.token);
   const [sidebarCollapsedRaw, setSidebarCollapsed] = useState(false);
   // HP / layar sempit: menu jadi laci (drawer) yang dibuka lewat tombol menu di atas
   const [isMobile, setIsMobile] = useState(() => typeof window !== 'undefined' && window.matchMedia('(max-width: 768px)').matches);
@@ -79,11 +90,30 @@ export default function AppLayout({ user, onLogout, onUserUpdate }) {
 
   // Peringatan "perubahan belum disimpan": klik menu samping saat sedang mengedit -> tampilkan konfirmasi
   const unsavedDirty = useUnsavedDirty();
+  // Status online + aktivitas saat ini (halaman, sedang mengerjakan apa, isian belum disimpan)
+  const liveDoing = useLiveDoingValue();
+  usePresenceHeartbeat(!!user?.token, { path: location.pathname + location.search, doing: liveDoing, dirty: unsavedDirty });
   useDraftTick(); // render ulang tiap draft berubah -> titik kuning di menu selalu sesuai kondisi sebenarnya
   useEffect(() => {
     purgeEmptyDrafts(); // bersihkan draft kosong / rusak sisa versi lama supaya titik kuning tidak nyangkut
   }, []);
   const [leaveTarget, setLeaveTarget] = useState(null); // { to, state? } atau { logout: true }
+
+  // Grup menu yang sedang dibuka (diingat per perangkat). Grup yang berisi halaman aktif selalu terbuka.
+  const [openGroups, setOpenGroups] = useState(() => {
+    try {
+      return JSON.parse(localStorage.getItem('ssmerp_nav_open') || '{}') || {};
+    } catch {
+      return {};
+    }
+  });
+  const toggleGroup = (id, isOpen) => {
+    setOpenGroups((prev) => {
+      const next = { ...prev, [id]: !isOpen };
+      try { localStorage.setItem('ssmerp_nav_open', JSON.stringify(next)); } catch { /* abaikan */ }
+      return next;
+    });
+  };
 
   // Edit yang tertunda (draft tersimpan) -> menu membawa user kembali ke edit itu, bukan form kosong.
   // Dibaca ulang tiap pindah halaman (location berubah) sehingga selalu terbaru.
@@ -92,6 +122,9 @@ export default function AppLayout({ user, onLogout, onUserUpdate }) {
   // Input BARU yang belum disimpan (draft di browser) -> titik penanda saja; halaman memuat draft-nya sendiri
   const pendingProduksiNew = hasDraft('ssmerp_draft_produksi_');
   const pendingWipNew = hasDraft('ssmerp_draft_wip_');
+  // Isian Transaksi Masuk / Keluar yang belum disimpan (draft per user, lihat TransaksiInputPage)
+  const pendingMasuk = hasDraft(`ssmerp_draft_gudang_masuk_u${user?.id || 'x'}_`);
+  const pendingKeluar = hasDraft(`ssmerp_draft_gudang_keluar_u${user?.id || 'x'}_`);
 
   const guardNav = (e, to) => {
     if (!unsavedDirty || to === location.pathname) return;
@@ -141,10 +174,19 @@ export default function AppLayout({ user, onLogout, onUserUpdate }) {
     navigate(to, state ? { state } : undefined);
   };
 
-  // Klik aktivitas di lonceng -> buka Laporan pada tanggal itu + detail datanya (hanya lihat, bukan edit)
+  // Klik aktivitas di lonceng -> buka laporan pada tanggal itu + detail datanya (hanya lihat, bukan edit)
   const openActivity = (item) => {
     if (!item) {
-      goTo('/laporan');
+      goTo(canViewLaporan ? '/laporan' : canLaporanGudang ? '/laporan-gudang' : canMasterGudang ? '/master-gudang' : '/profil');
+      return;
+    }
+    if (item.jenis === 'masuk' || item.jenis === 'keluar') {
+      goTo('/laporan-gudang', { gudang: { tanggal: item.tanggal, kind: item.jenis, open: item.aksi !== 'hapus' } });
+      return;
+    }
+    if (item.jenis === 'master' || item.jenis === 'kode') {
+      const ref = item.aksi !== 'hapus' ? item.ref || '' : '';
+      goTo('/master-gudang', { master: item.jenis === 'kode' ? { kode: ref } : { cari: ref } });
       return;
     }
     goTo('/laporan', { saved: { type: item.jenis, id: item.id, tanggal: item.tanggal, shift: item.shift } });
@@ -198,26 +240,139 @@ export default function AppLayout({ user, onLogout, onUserUpdate }) {
   }, []);
 
   const displayName = user.full_name || user.name || user.username || 'User';
-  const role = user.role || 'viewer';
-  const roleLabel = ROLE_LABEL[role] || role;
+  const roleLabel = roleLabels(user);
 
-  const canInput = ['admin', 'operator'].includes(role);
-  const canViewLaporan = ['admin', 'owner', 'operator', 'viewer'].includes(role);
-  const canManageUsers = ['admin', 'owner'].includes(role);
+  const { canDashboard, canInput, canViewLaporan, canManageUsers, canMasterGudang, masukCreate, keluarCreate, canLaporanGudang } = accessOf(user);
 
-  const meta = PAGE_META[location.pathname] || { title: 'SSMERP', group: '', mod: 'dash', icon: LayoutDashboard };
+  const meta = PAGE_META[location.pathname]
+    || (location.pathname.startsWith('/users/') ? { title: 'Profil Pengguna', group: 'Manajemen User', mod: 'user', icon: UserCircle2 } : null)
+    || { title: 'SSMERP', group: '', mod: 'dash', icon: LayoutDashboard };
   const MetaIcon = meta.icon;
   const showLabels = !sidebarCollapsed;
 
   const navCls = ({ isActive }) => `nav-item ${isActive ? 'active' : ''}`;
 
+  // Menu bergrup. Tiap grup = tombol yang membuka / menutup daftar menu di bawahnya. Grup boleh berisi
+  // sub-grup (groups) — Inventory / Warehouse berisi Inventory SPBP; Inventory Plywood & Veneer dan
+  // Inventory Log nanti cukup ditambah sebagai sub-grup berikutnya di 'inventory'.
+  // Grup yang (untuk user ini) hanya berisi SATU sub-grup tidak ditampilkan: sub-grupnya langsung jadi
+  // menu utama. Mis. Gudang Masuk hanya melihat "Inventory SPBP", tanpa pembungkus "Inventory / Warehouse".
+  const isActivePath = (to) => location.pathname === to || location.pathname.startsWith(`${to}/`);
+  const prepGroup = (g) => {
+    const items = (g.items || []).filter((it) => it.show);
+    const groups = (g.groups || []).map(prepGroup).filter(Boolean);
+    if (items.length === 0 && groups.length === 0) return null;
+    if (items.length === 0 && groups.length === 1) return groups[0];
+    return { ...g, items, groups, active: items.some((it) => isActivePath(it.to)) || groups.some((sg) => sg.active) };
+  };
+  const navGroups = [
+    {
+      id: 'produksi', title: 'Produksi & WIP Stok', icon: Factory, mod: 'prod',
+      items: [
+        {
+          to: '/input-produksi', label: 'Input Produksi Harian', icon: ClipboardList, mod: 'prod', show: canInput,
+          href: pendingProduksiEdit ? `/input-produksi?edit=${pendingProduksiEdit}` : '/input-produksi',
+          tip: pendingProduksiEdit ? 'Input Produksi Harian — ada edit yang belum disimpan' : pendingProduksiNew ? 'Input Produksi Harian — ada input yang belum disimpan' : 'Input Produksi Harian',
+          dot: pendingProduksiEdit || pendingProduksiNew,
+        },
+        {
+          to: '/wip', label: 'Stok WIP (FB / Core / Ply)', icon: Boxes, mod: 'wip', show: canInput,
+          href: pendingWipEdit ? `/wip?edit=${pendingWipEdit}` : '/wip',
+          tip: pendingWipEdit ? 'Stok WIP — ada edit yang belum disimpan' : pendingWipNew ? 'Stok WIP — ada input yang belum disimpan' : 'Stok WIP (FB / Core / Ply)',
+          dot: pendingWipEdit || pendingWipNew,
+        },
+        { to: '/laporan', label: 'Laporan Produksi & WIP', icon: FileBarChart, mod: 'lap', show: canViewLaporan },
+      ],
+    },
+    {
+      id: 'inventory', title: 'Inventory / Warehouse', icon: Warehouse, mod: 'gud',
+      groups: [
+        {
+          // id 'gudang' dipertahankan supaya status buka/tutup yang tersimpan di perangkat tetap berlaku
+          id: 'gudang', title: 'Inventory SPBP', icon: Wrench, mod: 'gud',
+          items: [
+            { to: '/master-gudang', label: 'Master Gudang', icon: Warehouse, mod: 'gud', show: canMasterGudang },
+            { to: '/transaksi-masuk', label: 'Transaksi Masuk', icon: PackagePlus, mod: 'gin', show: masukCreate, dot: pendingMasuk, tip: pendingMasuk ? 'Transaksi Masuk — ada isian yang belum disimpan' : undefined },
+            { to: '/transaksi-keluar', label: 'Transaksi Keluar', icon: PackageMinus, mod: 'gout', show: keluarCreate, dot: pendingKeluar, tip: pendingKeluar ? 'Transaksi Keluar — ada isian yang belum disimpan' : undefined },
+            { to: '/laporan-gudang', label: 'Laporan Gudang', icon: ClipboardCheck, mod: 'glap', show: canLaporanGudang },
+          ],
+        },
+      ],
+    },
+  ].map(prepGroup).filter(Boolean);
+
+  // Pindah ke halaman di grup yang tertutup (mis. dari lonceng / tautan) -> grup & sub-grupnya otomatis terbuka
+  const activeIds = [];
+  const collectActive = (list) => list.forEach((g) => { if (g.active) { activeIds.push(g.id); collectActive(g.groups); } });
+  collectActive(navGroups);
+  const activeKey = activeIds.join('|');
+  useEffect(() => {
+    if (!activeKey) return;
+    setOpenGroups((prev) => {
+      const ids = activeKey.split('|').filter((id) => !prev[id]);
+      if (ids.length === 0) return prev;
+      const next = { ...prev };
+      ids.forEach((id) => { next[id] = true; });
+      try { localStorage.setItem('ssmerp_nav_open', JSON.stringify(next)); } catch { /* abaikan */ }
+      return next;
+    });
+  }, [activeKey]);
+
+  const renderNavItem = (it) => {
+    const Icon = it.icon;
+    return (
+      <NavLink
+        key={it.to}
+        to={it.href || it.to}
+        onClick={(e) => guardNav(e, it.to)}
+        title={it.tip || it.label}
+        className={navCls}
+        data-mod={it.mod}
+      >
+        <span className="nav-ico"><Icon size={17} /></span>
+        {showLabels && <span>{it.label}</span>}
+        {it.dot && <span className="edit-pending-dot" title="Belum disimpan" />}
+      </NavLink>
+    );
+  };
+
+  const renderNavGroup = (g, depth = 0) => {
+    const GroupIcon = g.icon;
+    const open = !showLabels || !!openGroups[g.id]; // menu ikon saja: semua item selalu tampak
+    return (
+      <div key={g.id} className={`nav-group ${depth ? 'nav-subgroup' : ''} ${open ? 'open' : ''} ${g.active ? 'has-active' : ''}`} data-mod={g.mod}>
+        {showLabels && (
+          <button
+            type="button"
+            className="nav-group-btn"
+            onClick={() => toggleGroup(g.id, open)}
+            aria-expanded={open}
+            aria-controls={`nav-sub-${g.id}`}
+            title={g.title}
+          >
+            <span className="nav-ico"><GroupIcon size={depth ? 15 : 17} /></span>
+            <span className="nav-group-text">{g.title}</span>
+            <ChevronRight size={15} className="nav-group-chev" />
+          </button>
+        )}
+        {open && (
+          <div className="nav-sub" id={`nav-sub-${g.id}`}>
+            {g.groups.map((sg) => renderNavGroup(sg, depth + 1))}
+            {g.items.map(renderNavItem)}
+          </div>
+        )}
+      </div>
+    );
+  };
+
   // Bar navigasi bawah (khusus HP)
   const bottomItems = [
-    { to: '/', label: 'Dashboard', icon: LayoutDashboard, show: true, mod: 'dash' },
+    { to: '/', label: 'Dashboard', icon: LayoutDashboard, show: canDashboard, mod: 'dash' },
     { to: pendingProduksiEdit ? `/input-produksi?edit=${pendingProduksiEdit}` : '/input-produksi', match: '/input-produksi', label: 'Produksi', icon: ClipboardList, mod: 'prod', show: canInput, dot: pendingProduksiEdit || pendingProduksiNew },
     { to: pendingWipEdit ? `/wip?edit=${pendingWipEdit}` : '/wip', match: '/wip', label: 'Stok WIP', icon: Boxes, mod: 'wip', show: canInput, dot: pendingWipEdit || pendingWipNew },
     { to: '/laporan', label: 'Laporan', icon: FileBarChart, show: canViewLaporan, mod: 'lap' },
-    { to: '/users', label: 'User', icon: Users, show: canManageUsers && !canInput, mod: 'user' },
+    { to: canMasterGudang ? '/master-gudang' : masukCreate ? '/transaksi-masuk' : keluarCreate ? '/transaksi-keluar' : '/laporan-gudang', matchAny: ['/master-gudang', '/transaksi-masuk', '/transaksi-keluar', '/laporan-gudang'], label: 'Gudang', icon: Warehouse, show: canMasterGudang || masukCreate || keluarCreate || canLaporanGudang, mod: 'gud' },
+    { to: '/users', label: 'User', icon: Users, show: canManageUsers && !canInput && !canMasterGudang && !canLaporanGudang, mod: 'user' },
     { to: '/profil', label: 'Profil', icon: UserCircle2, show: true, mod: 'prof' },
   ].filter((x) => x.show);
 
@@ -267,49 +422,18 @@ export default function AppLayout({ user, onLogout, onUserUpdate }) {
         </div>
 
         <nav aria-label="Menu utama">
-          {showLabels && <p className="menu-label">UTAMA</p>}
-          <NavLink to="/" onClick={(e) => guardNav(e, '/')} end title="Dashboard" className={navCls} data-mod="dash">
-            <span className="nav-ico"><LayoutDashboard size={17} /></span>
-            {showLabels && <span>Dashboard</span>}
-          </NavLink>
-
-          {canInput && (
+          {canDashboard && (
             <>
-              {showLabels && <p className="menu-label">PRODUKSI & PPIC</p>}
-              <NavLink
-                to={pendingProduksiEdit ? `/input-produksi?edit=${pendingProduksiEdit}` : '/input-produksi'}
-                onClick={(e) => guardNav(e, '/input-produksi')}
-                title={pendingProduksiEdit ? 'Input Produksi Harian — ada edit yang belum disimpan' : pendingProduksiNew ? 'Input Produksi Harian — ada input yang belum disimpan' : 'Input Produksi Harian'}
-                className={navCls}
-                data-mod="prod"
-              >
-                <span className="nav-ico"><ClipboardList size={17} /></span>
-                {showLabels && <span>Input Produksi Harian</span>}
-                {(pendingProduksiEdit || pendingProduksiNew) && <span className="edit-pending-dot" title="Belum disimpan" />}
-              </NavLink>
-              <NavLink
-                to={pendingWipEdit ? `/wip?edit=${pendingWipEdit}` : '/wip'}
-                onClick={(e) => guardNav(e, '/wip')}
-                title={pendingWipEdit ? 'Stok WIP — ada edit yang belum disimpan' : pendingWipNew ? 'Stok WIP — ada input yang belum disimpan' : 'Stok WIP (FB / Core / Ply)'}
-                className={navCls}
-                data-mod="wip"
-              >
-                <span className="nav-ico"><Boxes size={17} /></span>
-                {showLabels && <span>Stok WIP (FB / Core / Ply)</span>}
-                {(pendingWipEdit || pendingWipNew) && <span className="edit-pending-dot" title="Belum disimpan" />}
+              {showLabels && <p className="menu-label">UTAMA</p>}
+              <NavLink to="/" onClick={(e) => guardNav(e, '/')} end title="Dashboard" className={navCls} data-mod="dash">
+                <span className="nav-ico"><LayoutDashboard size={17} /></span>
+                {showLabels && <span>Dashboard</span>}
               </NavLink>
             </>
           )}
+          {!canDashboard && showLabels && <p className="menu-label">MENU</p>}
 
-          {canViewLaporan && (
-            <>
-              {showLabels && <p className="menu-label">LAPORAN</p>}
-              <NavLink to="/laporan" onClick={(e) => guardNav(e, '/laporan')} title="Laporan" className={navCls} data-mod="lap">
-                <span className="nav-ico"><FileBarChart size={17} /></span>
-                {showLabels && <span>Laporan</span>}
-              </NavLink>
-            </>
-          )}
+          {navGroups.map((g) => renderNavGroup(g))}
 
           {showLabels && <p className="menu-label">AKUN & PENGATURAN</p>}
           <NavLink to="/profil" onClick={(e) => guardNav(e, '/profil')} title="Profil Saya" className={navCls} data-mod="prof">
@@ -422,7 +546,7 @@ export default function AppLayout({ user, onLogout, onUserUpdate }) {
         {bottomItems.map((it) => {
           const Icon = it.icon;
           const path = it.match || it.to;
-          const active = path === '/' ? location.pathname === '/' : location.pathname.startsWith(path);
+          const active = it.matchAny ? it.matchAny.some((p) => location.pathname.startsWith(p)) : path === '/' ? location.pathname === '/' : location.pathname.startsWith(path);
           return (
             <NavLink
               key={it.label}

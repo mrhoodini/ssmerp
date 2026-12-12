@@ -1,3 +1,5 @@
+import { accessOf } from './roles';
+
 const API_BASE =
   import.meta.env.VITE_API_URL || `http://${window.location.hostname}:5000`;
 
@@ -9,13 +11,11 @@ function getToken() {
   }
 }
 
-// Role yang boleh export / cetak. Viewer hanya boleh melihat.
+// Role yang boleh export / cetak (admin, owner, produksi). Viewer & role lain hanya boleh melihat.
 // (Penjaga sebenarnya ada di server: route GET /api/laporan/export — ini hanya untuk menyembunyikan tombol.)
-const EXPORT_ROLES = ['admin', 'owner', 'operator'];
 export function canExport() {
   try {
-    const role = JSON.parse(localStorage.getItem('ssmerp_user') || 'null')?.role;
-    return EXPORT_ROLES.includes(role);
+    return accessOf(JSON.parse(localStorage.getItem('ssmerp_user') || 'null')).canExport;
   } catch {
     return false;
   }

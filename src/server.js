@@ -10,7 +10,11 @@ const authRoutes = require('./routes/authRoutes');
 const userRoutes = require('./routes/userRoutes');
 const produksiRoutes = require('./routes/produksiRoutes');
 const dashboardRoutes = require('./routes/dashboardRoutes');
-const { ensureAuditColumns, ensureUserColumns } = require('./config/migrate');
+const gudangRoutes = require('./routes/gudangRoutes');
+const { ensurePeriodeCurrent } = require('./utils/stokPeriode');
+const {
+  ensureAuditColumns, ensureUserColumns, ensureGudangTables, ensureTransaksiTables, ensurePeriodeTables, ensureAktivitasTable,
+} = require('./config/migrate');
 
 // Berhenti lebih awal kalau konfigurasi keamanan belum benar
 assertAuthConfig();
@@ -71,6 +75,8 @@ app.get('/api/health', health);
 app.use('/api/auth', authRoutes);
 app.use('/api/users', userRoutes);
 app.use('/api/dashboard', dashboardRoutes);
+// Inventory Spare Part (harus di atas produksiRoutes yang memasang authenticate untuk semua /api/*)
+app.use('/api/gudang', gudangRoutes);
 app.use('/api', produksiRoutes);
 
 // 404 untuk route API yang tidak ada
@@ -127,7 +133,16 @@ const PORT = process.env.PORT || 5000;
 
 ensureAuditColumns()
   .then(() => ensureUserColumns())
+  .then(() => ensureGudangTables())
+  .then(() => ensureTransaksiTables())
+  .then(() => ensurePeriodeTables())
+  .then(() => ensureAktivitasTable())
+  .then(() => ensurePeriodeCurrent())
   .then(() => {
+    // Cek pergantian bulan tiap 15 menit: tanggal 1 -> Qty Awal Master Gudang = stok akhir bulan lalu
+    setInterval(() => {
+      ensurePeriodeCurrent().catch((e) => console.error('Tutup bulan otomatis gagal:', e.message));
+    }, 15 * 60 * 1000);
     app.listen(PORT, '0.0.0.0', () => {
       console.log(`SSMERP server running on http://localhost:${PORT}`);
       if (!fs.existsSync(CLIENT_INDEX)) {

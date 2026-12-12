@@ -180,7 +180,8 @@ function buildProduksiLines(recs, logStock) {
             kind: 'item',
             label: `  ${r.label}`,
             snapshot,
-            textual: r.text !== undefined && !r.rend && !r.sum,
+            textual: r.text !== undefined && !r.rend && !r.sum && !r.per,
+            per: r.per?.unit,
             sum: r.sum?.unit,
             fb: !!r.fb,
             rend: !!r.rend,
@@ -415,6 +416,11 @@ function sheetProduksi(wb, meta, recs, periods, shifts, logStock) {
         const { num: n, den: d } = fbRendemen(parts);
         return { pct: d > 0 ? (n / d) * 100 : null };
       }
+      if (ln.per) {
+        const n = list.reduce((s, rec) => s + dec(ln.get(rec).per?.num), 0);
+        const d = list.reduce((s, rec) => s + dec(ln.get(rec).per?.den), 0);
+        return { text: d > 0 && n > 0 ? `${(n / d).toLocaleString('id-ID', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} ${ln.per}` : '' };
+      }
       if (ln.sum) {
         const total = list.reduce((s, rec) => s + dec(ln.get(rec).sum?.v), 0);
         return { text: total ? `${total.toLocaleString('id-ID', { maximumFractionDigits: 2 })} ${ln.sum}` : '' };
@@ -468,7 +474,7 @@ function sheetProduksi(wb, meta, recs, periods, shifts, logStock) {
         else if (ln.kind === 'ratio') put(tc, bothShifts(all) ? { pct: ratioAgg(all, ln.xi) } : null, LGREEN);
         else if ((ln.kind === 'share' && !ln.snapshot) || ln.rend) put(tc, cellVal(shifts.flatMap((s) => buckets[p.key][s])), LGREEN);
         else if (ln.snapshot || ln.textual) put(tc, null, LGREEN);
-        else if (ln.sum) put(tc, cellVal(shifts.flatMap((s) => buckets[p.key][s])), LGREEN);
+        else if (ln.sum || ln.per) put(tc, cellVal(shifts.flatMap((s) => buckets[p.key][s])), LGREEN);
         else {
           const ok = vals.filter(Boolean);
           put(tc, ok.length ? { pcs: ok.reduce((a, v) => a + num(v.pcs), 0), m3: ok.reduce((a, v) => a + num(v.m3), 0) } : null, LGREEN);

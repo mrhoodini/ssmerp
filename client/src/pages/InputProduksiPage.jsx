@@ -3,6 +3,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { LOKASI_KAMPUNG, lokasiHasData, sumLokasi } from '../lib/kampungLokasiWeb';
 import { confirmDialog } from '../lib/confirm';
+import DateQuick from '../components/DateQuick';
 import {
   Save,
   RotateCcw,
@@ -635,6 +636,9 @@ function createInitialState() {
       core_27_4x4_pu: '',
     },
 
+    // 5.1 Total Cycle (jumlah cycle). Platen = Jumlah × 18 dihitung otomatis (tidak disimpan sebagai input).
+    totalCycle: '',
+
     cb18InputPcs: '',
     cb18OutputPcs: '',
     cb27InputPcs: '',
@@ -662,6 +666,9 @@ function createInitialState() {
       '0.6': '',
     },
 
+    // 7.3 Jumlah Meja Repair Back
+    jumlahMejaRepairBack: '',
+
     inputRepairCore: {
       core_18_cb: '',
       core_18_supplier: '',
@@ -676,6 +683,9 @@ function createInitialState() {
       core_27_local: '',
       core_27_export: '',
     },
+
+    // 9.2 Jumlah Meja Repair Core
+    jumlahMejaRepairCore: '',
 
     gradingFb: {
       '0.4_uty': '',
@@ -771,10 +781,13 @@ const VENEER_FORM_KEYS = [
   'inputRotaryM3', 'logDiameterBesarPcs', 'logDiameterBesarM3',
   'spindlessPcs', 'spindlessM3', 'reelingPcs', 'reelingM3', 'logPecahPcs', 'logTurunPcs',
   'logBelumKupasPcs', 'wipLogPcs', 'wipLogM3', 'wipFbGreen', 'rotaryNonMahoni',
-  'rotaryMahoni', 'pressDryerFb', 'pressDryerCore', 'pressDryerCoreOutput', 'cb18InputPcs', 'cb18OutputPcs',
-  'cb27InputPcs', 'cb27OutputPcs', 'repairKampung', 'repairBackPabrik', 'inputRepairCore',
-  'outputRepairCore', 'gradingFb', 'packingFb', 'stokJadiFb',
+  'rotaryMahoni', 'pressDryerFb', 'pressDryerCore', 'pressDryerCoreOutput', 'totalCycle', 'cb18InputPcs', 'cb18OutputPcs',
+  'cb27InputPcs', 'cb27OutputPcs', 'repairKampung', 'repairBackPabrik', 'jumlahMejaRepairBack', 'inputRepairCore',
+  'outputRepairCore', 'jumlahMejaRepairCore', 'gradingFb', 'packingFb', 'stokJadiFb',
 ];
+
+// 5.1 Total Cycle: Platen = Jumlah cycle × 18
+const PLATEN_PER_CYCLE = 18;
 const PLYWOOD_FORM_KEYS = [
   'pemakaianLem', 'glueSpreader', 'packingStbj', 'stokPlywood',
   'hotPress', 'sizer', 'sander', 'gradingPlywood', 'dempul', 'repairBlister',
@@ -1407,6 +1420,7 @@ export default function InputProduksiPage() {
 
   // Rendemen Press Dryer Core = total M³ output ÷ total M³ input
   const pressDryerCoreRend = pressDryerCoreM3 > 0 ? (pressDryerCoreOutM3 / pressDryerCoreM3) * 100 : 0;
+  const totalPlaten = parseDec(form.totalCycle) * PLATEN_PER_CYCLE; // 5.1 Total Cycle
   // Rendemen TOTAL Core Builder = (output 6.1 + 6.2) ÷ (input 6.1 + 6.2)
   const cbTotalInM3 = cb18InM3 + cb27InM3;
   const cbTotalOutM3 = cb18OutM3 + cb27OutM3;
@@ -1464,7 +1478,10 @@ export default function InputProduksiPage() {
 
   // Rendemen Veneer (otomatis) — rumus sama dengan baris 22–26 Excel Production Manager (semua dalam M³)
   const vnRotaryM3 = parseDec(form.inputRotaryM3);
-  const vnReelingM3 = parseDec(form.reelingM3);
+  // Reeling = Output Rotary (2.1 Non Mahoni + 2.2 Mahoni), otomatis — bukan input manual
+  const reelingAutoPcs = nonMahoniPcs + mahoniPcs;
+  const reelingAutoM3 = nonMahoniM3 + mahoniM3;
+  const vnReelingM3 = reelingAutoM3;
   const vnSpindlessM3 = parseDec(form.spindlessM3);
   const vnWipLogM3 = parseDec(form.wipLogM3);
   const vnRendReeling = vnRotaryM3 > 0 ? (vnReelingM3 / vnRotaryM3) * 100 : 0;
@@ -1609,6 +1626,9 @@ export default function InputProduksiPage() {
       // Rata-rata Ø dihitung otomatis dari Pcs & M³ (bukan input manual)
       rataDiameterMasukCm: avgDiameterMasuk > 0 ? String(Number(avgDiameterMasuk.toFixed(2))) : '',
       rataDiameterDikupasCm: avgDiameterDikupas > 0 ? String(Number(avgDiameterDikupas.toFixed(2))) : '',
+      // Reeling selalu diambil dari Output Rotary (2.1 + 2.2)
+      reelingPcs: reelingAutoPcs > 0 ? String(Number(reelingAutoPcs.toFixed(4))) : '',
+      reelingM3: reelingAutoM3 > 0 ? String(Number(reelingAutoM3.toFixed(6))) : '',
       jumlahCoreManual: undefined, // field lama (input manual) sudah dihapus: Jumlah Core selalu otomatis
       recordId: editId || undefined,
       calculated: {
@@ -1628,6 +1648,8 @@ export default function InputProduksiPage() {
           pressDryerCoreOutPcs,
           pressDryerCoreOutM3,
           pressDryerCoreRend,
+          totalCycle: parseDec(form.totalCycle),
+          totalPlaten,
           rendReeling: vnRendReeling,
           rendRoundUp: vnRendRoundUp,
           rendGVeneer: vnRendGVeneer,
@@ -2271,6 +2293,7 @@ export default function InputProduksiPage() {
                     style={inputStyle}
                     required
                   />
+                  <DateQuick value={form.tanggal} onPick={(v) => setField('tanggal', v)} />
                 </div>
                 <div>
                   <label style={labelStyle}>Shift</label>
@@ -2473,26 +2496,28 @@ export default function InputProduksiPage() {
                   />
                 </div>
                 <div>
-                  <label style={labelStyle}>Reeling (Pcs)</label>
+                  <label style={labelStyle}>Reeling (Pcs) — otomatis</label>
                   <input
-                    type="number"
-                    step="any"
-                    inputMode="decimal"
-                    value={form.reelingPcs}
-                    onChange={(e) => setField('reelingPcs', e.target.value)}
-                    style={inputStyle}
+                    type="text"
+                    readOnly
+                    tabIndex={-1}
+                    value={reelingAutoPcs > 0 ? fmtInt(reelingAutoPcs) : ''}
+                    placeholder="Otomatis"
+                    style={{ ...inputStyle, background: '#f1f3f5', color: '#495057', cursor: 'not-allowed' }}
                   />
+                  <div style={{ fontSize: 11, color: '#868e96', marginTop: 4 }}>Dari Output Rotary (2.1 + 2.2)</div>
                 </div>
                 <div>
-                  <label style={labelStyle}>Reeling (M³)</label>
+                  <label style={labelStyle}>Reeling (M³) — otomatis</label>
                   <input
-                    type="number"
-                    step="any"
-                    inputMode="decimal"
-                    value={form.reelingM3}
-                    onChange={(e) => setField('reelingM3', e.target.value)}
-                    style={inputStyle}
+                    type="text"
+                    readOnly
+                    tabIndex={-1}
+                    value={reelingAutoM3 > 0 ? fmtNum(reelingAutoM3, 4) : ''}
+                    placeholder="Otomatis"
+                    style={{ ...inputStyle, background: '#f1f3f5', color: '#495057', cursor: 'not-allowed' }}
                   />
+                  <div style={{ fontSize: 11, color: '#868e96', marginTop: 4 }}>Dari Output Rotary (2.1 + 2.2)</div>
                 </div>
                 {LOG_EXTRA_FIELDS.filter((f) => logExtras.includes(f.key)).map((f) => (
                   <div key={f.key}>
@@ -2733,6 +2758,35 @@ export default function InputProduksiPage() {
                 Total Press Dryer Core Output: <strong>{fmtInt(pressDryerCoreOutPcs)} Pcs</strong> |{' '}
                 <strong>{fmtNum(pressDryerCoreOutM3, 4)} M³</strong> | Rendemen (Output ÷ Input):{' '}
                 <strong>{fmtNum(pressDryerCoreRend, 2)}%</strong>
+              </div>
+            </div>
+
+            <div className="content-card" style={cardStyle}>
+              <div style={sectionTitleStyle}>5.1 Total Cycle</div>
+              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(220px, 1fr))', gap: '12px' }}>
+                <div>
+                  <label style={labelStyle}>Jumlah</label>
+                  <input
+                    type="number"
+                    step="any"
+                    inputMode="decimal"
+                    value={form.totalCycle}
+                    onChange={(e) => setField('totalCycle', e.target.value)}
+                    style={inputStyle}
+                  />
+                </div>
+                <div>
+                  <label style={labelStyle}>Platen (otomatis)</label>
+                  <input
+                    type="text"
+                    readOnly
+                    tabIndex={-1}
+                    value={totalPlaten > 0 ? fmtNum(totalPlaten, Number.isInteger(totalPlaten) ? 0 : 2) : ''}
+                    placeholder="Otomatis"
+                    style={{ ...inputStyle, background: '#f1f3f5', color: '#495057', cursor: 'not-allowed' }}
+                  />
+                  <div style={{ fontSize: '11px', color: '#6b7280', marginTop: '4px' }}>Jumlah × {PLATEN_PER_CYCLE}</div>
+                </div>
               </div>
             </div>
 
@@ -3104,6 +3158,35 @@ export default function InputProduksiPage() {
             </div>
 
             <div className="content-card" style={cardStyle}>
+              <div style={sectionTitleStyle}>7.3 Jumlah Meja Repair Back</div>
+              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(220px, 1fr))', gap: '12px' }}>
+                <div>
+                  <label style={labelStyle}>Jumlah</label>
+                  <input
+                    type="number"
+                    step="any"
+                    inputMode="decimal"
+                    value={form.jumlahMejaRepairBack}
+                    onChange={(e) => setField('jumlahMejaRepairBack', e.target.value)}
+                    style={inputStyle}
+                  />
+                </div>
+                <div>
+                  <label style={labelStyle}>Pcs per Meja (otomatis)</label>
+                  <input
+                    type="text"
+                    readOnly
+                    tabIndex={-1}
+                    value={parseDec(form.jumlahMejaRepairBack) > 0 && repairPabrikPcs > 0 ? fmtNum(repairPabrikPcs / parseDec(form.jumlahMejaRepairBack), 2) : ''}
+                    placeholder="Otomatis"
+                    style={{ ...inputStyle, background: '#f1f3f5', color: '#495057', cursor: 'not-allowed' }}
+                  />
+                  <div style={{ fontSize: '11px', color: '#6b7280', marginTop: '4px' }}>Total Pcs 7.2 ÷ Jumlah</div>
+                </div>
+              </div>
+            </div>
+
+            <div className="content-card" style={cardStyle}>
               <div style={sectionTitleStyle}>9. Input Repair Core (1220 x 2440 mm — Pcs)</div>
               <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: '12px' }}>
                 <div>
@@ -3194,6 +3277,35 @@ export default function InputProduksiPage() {
               <div style={summaryPillStyle}>
                 Total Core 1.8 mm: <strong>{fmtInt(outCore18Pcs)} Pcs</strong> ({fmtNum(outCore18M3, 4)} M³) | Total Core 2.7 mm:{' '}
                 <strong>{fmtInt(outCore27Pcs)} Pcs</strong> ({fmtNum(outCore27M3, 4)} M³)
+              </div>
+            </div>
+
+            <div className="content-card" style={cardStyle}>
+              <div style={sectionTitleStyle}>9.2 Jumlah Meja Repair Core</div>
+              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(220px, 1fr))', gap: '12px' }}>
+                <div>
+                  <label style={labelStyle}>Jumlah</label>
+                  <input
+                    type="number"
+                    step="any"
+                    inputMode="decimal"
+                    value={form.jumlahMejaRepairCore}
+                    onChange={(e) => setField('jumlahMejaRepairCore', e.target.value)}
+                    style={inputStyle}
+                  />
+                </div>
+                <div>
+                  <label style={labelStyle}>Pcs per Meja (otomatis)</label>
+                  <input
+                    type="text"
+                    readOnly
+                    tabIndex={-1}
+                    value={parseDec(form.jumlahMejaRepairCore) > 0 && (outCore18Pcs + outCore27Pcs) > 0 ? fmtNum((outCore18Pcs + outCore27Pcs) / parseDec(form.jumlahMejaRepairCore), 2) : ''}
+                    placeholder="Otomatis"
+                    style={{ ...inputStyle, background: '#f1f3f5', color: '#495057', cursor: 'not-allowed' }}
+                  />
+                  <div style={{ fontSize: '11px', color: '#6b7280', marginTop: '4px' }}>Total Pcs 9.1 ÷ Jumlah</div>
+                </div>
               </div>
             </div>
 

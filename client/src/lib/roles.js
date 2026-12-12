@@ -1,0 +1,127 @@
+// Role & hak akses di sisi browser. HANYA untuk menampilkan / menyembunyikan menu —
+// penjaga sebenarnya ada di server (src/config/roles.js dan tiap route).
+// Satu user boleh punya banyak role; hak akses = gabungan semuanya. Admin selalu punya akses penuh.
+
+export const ALL_ROLES = [
+  'admin', 'owner', 'manager', 'produksi', 'gudang_in', 'gudang_out', 'gudang_finance', 'master_gudang', 'viewer', 'user_admin',
+];
+
+export const ROLE_LABEL = {
+  admin: 'Admin',
+  owner: 'Owner',
+  manager: 'Manager',
+  produksi: 'Produksi',
+  gudang_in: 'Gudang Masuk',
+  gudang_out: 'Gudang Keluar',
+  gudang_finance: 'Gudang Finance',
+  master_gudang: 'Master Gudang',
+  viewer: 'Viewer',
+  user_admin: 'Manajemen User',
+};
+
+export const ROLE_HINT = {
+  admin: 'Akses penuh ke semua menu & semua akun',
+  owner: 'Seperti admin (lihat semua, edit, hapus, export, kelola akun) — kecuali halaman input',
+  manager: 'Hanya melihat & export semua laporan (termasuk harga) — tidak bisa input, edit, atau hapus',
+  produksi: 'Input produksi harian & stok WIP, laporan produksi',
+  gudang_in: 'Input transaksi masuk (barang datang)',
+  gudang_out: 'Input transaksi keluar (pemakaian barang)',
+  gudang_finance: 'Ubah harga Master Gudang, isi harga transaksi masuk, lihat & export Laporan Gudang lengkap dengan nilai Rp',
+  master_gudang: 'Kelola Master Gudang (tanpa melihat / mengubah harga)',
+  viewer: 'Hanya melihat dashboard & laporan produksi',
+  user_admin: 'Kelola akun user (tambah, ubah role, reset password, nonaktifkan) — kecuali akun admin & owner',
+};
+
+export const ROLE_DESC = {
+  admin: 'Akses penuh ke semua menu dan pengelolaan semua akun.',
+  owner: 'Seperti admin: melihat dan mengelola semua data serta akun (selain admin dan owner), kecuali halaman input (Produksi, Stok WIP, Transaksi Masuk & Keluar).',
+  manager: 'Melihat detail dan export semua laporan (termasuk harga dan nilai Rp), tanpa bisa menginput, mengubah, atau menghapus data.',
+  produksi: 'Mengisi data produksi harian dan stok WIP, serta melihat laporan.',
+  gudang_in: 'Mencatat transaksi barang masuk gudang SPBP.',
+  gudang_out: 'Mencatat transaksi barang keluar gudang SPBP.',
+  gudang_finance: 'Mengatur harga Master Gudang, mengisi harga transaksi masuk, serta melihat & export Laporan Gudang lengkap dengan harga dan total nilai keluar.',
+  master_gudang: 'Mengelola data barang di Master Gudang (kecuali harga).',
+  viewer: 'Hanya melihat dashboard dan laporan.',
+  user_admin: 'Mengelola akun user: menambah user, mengubah role, reset password, menonaktifkan, dan melihat siapa yang sedang online beserta aktivitasnya (kecuali akun admin dan owner).',
+};
+
+// Hanya admin yang boleh memberi / mengelola role admin & owner (sama dengan aturan server)
+export const ADMIN_ONLY_ROLES = ['admin', 'owner'];
+
+export function rolesOf(user) {
+  if (!user) return [];
+  const raw = Array.isArray(user.roles) && user.roles.length ? user.roles : [user.role];
+  return [...new Set(raw.filter(Boolean).map((r) => String(r).toLowerCase()))];
+}
+
+// Admin = akses penuh. Owner = seperti admin kecuali halaman input.
+// Manager = hanya melihat & export (tidak bisa input / edit / hapus / kelola akun).
+const isAdmin = (roles) => roles.includes('admin');
+const seesAll = (roles) => isAdmin(roles) || roles.includes('owner') || roles.includes('manager');
+
+export function hasAnyRole(user, ...allowed) {
+  const mine = rolesOf(user);
+  return isAdmin(mine) || allowed.some((r) => mine.includes(r));
+}
+
+// Admin kelola semua; owner & Manajemen User kelola semua kecuali admin & owner; lainnya tidak boleh
+export function canAssignRoles(actor, roles) {
+  const mine = rolesOf(actor);
+  if (isAdmin(mine)) return true;
+  if (mine.includes('owner') || mine.includes('user_admin')) return roles.every((r) => !ADMIN_ONLY_ROLES.includes(r));
+  return false;
+}
+
+// Role gudang operasional & Manajemen User tidak memakai Dashboard (langsung ke halaman kerjanya)
+const NO_DASHBOARD_ROLES = ['master_gudang', 'gudang_in', 'gudang_out', 'user_admin'];
+
+export const roleLabels = (user) => rolesOf(user).map((r) => ROLE_LABEL[r] || r).join(', ');
+
+// Satu tempat untuk semua aturan menu (dipakai App.jsx & AppLayout.jsx). Sama dengan src/config/roles.js.
+export function accessOf(user) {
+  const r = rolesOf(user);
+  const adm = isAdmin(r);
+  const full = adm || r.includes('owner'); // boleh edit / hapus (owner: tanpa halaman input)
+  const see = seesAll(r); // boleh melihat semuanya (termasuk manager)
+  const data = full || r.includes('master_gudang');
+  const finEdit = full || r.includes('gudang_finance');
+  const fin = see || r.includes('gudang_finance'); // boleh melihat harga / nilai Rp
+  const gin = full || r.includes('gudang_in');
+  const gout = full || r.includes('gudang_out');
+  return {
+    canDashboard: r.some((x) => !NO_DASHBOARD_ROLES.includes(x)),
+    canInput: hasAnyRole(user, 'produksi'),
+    canViewLaporan: hasAnyRole(user, 'owner', 'manager', 'produksi', 'viewer'),
+    canExport: hasAnyRole(user, 'owner', 'manager', 'produksi'),
+    canManageUsers: hasAnyRole(user, 'owner', 'user_admin'),
+    canMasterGudang: see || data || fin,
+    masterEditData: data,
+    masterViewHarga: fin,
+    masterEditHarga: finEdit,
+    // Transaksi Masuk / Keluar & Laporan Gudang (sama dengan transaksiPerms di server)
+    masukEdit: gin,
+    masukCreate: adm || r.includes('gudang_in'),
+    keluarCreate: adm || r.includes('gudang_out'),
+    masukView: gin || fin,
+    keluarEdit: gout,
+    keluarView: gout || fin,
+    viewHarga: fin,
+    editHarga: finEdit, // harga transaksi masuk diisi manual (finance / admin / owner)
+    viewConsumption: fin, // Total Nilai Keluar
+    summaryView: gin || gout || fin || r.includes('master_gudang'),
+    summaryNilai: fin,
+    canLaporanGudang: gin || gout || fin || r.includes('master_gudang'),
+  };
+}
+
+// Halaman pertama setelah login bila user belum memilih sendiri (atau pilihannya tidak boleh dibuka)
+export function defaultHome(user) {
+  const a = accessOf(user);
+  if (a.canDashboard) return '/';
+  if (a.canMasterGudang) return '/master-gudang';
+  if (a.masukCreate) return '/transaksi-masuk';
+  if (a.keluarCreate) return '/transaksi-keluar';
+  if (a.canLaporanGudang) return '/laporan-gudang';
+  if (a.canManageUsers) return '/users';
+  return '/profil';
+}

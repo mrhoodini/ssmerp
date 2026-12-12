@@ -7,20 +7,36 @@ import InputProduksiPage from './pages/InputProduksiPage';
 import WipStockPage from './pages/WipStockPage';
 import LaporanPage from './pages/LaporanPage';
 import UsersPage from './pages/UsersPage';
+import MasterGudangPage from './pages/MasterGudangPage';
+import TransaksiInputPage from './pages/TransaksiInputPage';
+import LaporanGudangPage from './pages/LaporanGudangPage';
 import ProfilePage from './pages/ProfilePage';
+import UserProfilePage from './pages/UserProfilePage';
 import Toaster from './components/Toaster';
 import ConfirmHost from './components/ConfirmHost';
 import ErrorBoundary from './components/ErrorBoundary';
 import { HOME_PREF_KEY } from './lib/api';
 import { notifyLogout } from './lib/presence';
+import { accessOf, defaultHome } from './lib/roles';
 
-// Halaman awal setelah login (bisa diatur per perangkat di halaman Profil)
-function homeFor(role) {
-  const pref = localStorage.getItem(HOME_PREF_KEY) || '/';
-  const canInput = ['admin', 'operator'].includes(role);
-  if ((pref === '/input-produksi' || pref === '/wip') && !canInput) return '/';
-  if (!['/', '/input-produksi', '/wip', '/laporan'].includes(pref)) return '/';
-  return pref;
+// Halaman awal setelah login (bisa diatur per perangkat di halaman Profil). Tanpa pilihan / pilihan
+// tidak boleh dibuka -> halaman awal bawaan role: Dashboard, atau untuk Master Gudang / Gudang Masuk /
+// Gudang Keluar langsung halaman kerjanya (mereka tidak memakai Dashboard).
+function homeFor(user) {
+  const pref = localStorage.getItem(HOME_PREF_KEY);
+  const a = accessOf(user);
+  const allowed = {
+    '/': a.canDashboard,
+    '/input-produksi': a.canInput,
+    '/wip': a.canInput,
+    '/laporan': a.canViewLaporan,
+    '/master-gudang': a.canMasterGudang,
+    '/transaksi-masuk': a.masukCreate,
+    '/transaksi-keluar': a.keluarCreate,
+    '/laporan-gudang': a.canLaporanGudang,
+    '/users': a.canManageUsers,
+  };
+  return pref && allowed[pref] ? pref : defaultHome(user);
 }
 
 export default function App() {
@@ -42,7 +58,7 @@ export default function App() {
   // Setelah login mulai dari halaman awal pilihan user (default Dashboard), bukan halaman terakhir
   // yang dibuka sebelum logout / sesi habis. URL di-reset sebelum router dibuat, jadi tidak ada kedipan.
   const handleLogin = (loggedInUser) => {
-    window.history.replaceState(null, '', homeFor(loggedInUser?.role));
+    window.history.replaceState(null, '', homeFor(loggedInUser));
     setUser(loggedInUser);
   };
 
@@ -64,36 +80,57 @@ export default function App() {
     );
   }
 
-  const role = user.role || 'viewer';
-  const canInput = ['admin', 'operator'].includes(role);
-  const canViewLaporan = ['admin', 'owner', 'operator', 'viewer'].includes(role);
-  const canManageUsers = ['admin', 'owner'].includes(role);
+  const { canDashboard, canInput, canViewLaporan, canManageUsers, canMasterGudang, masukCreate, keluarCreate, canLaporanGudang } = accessOf(user);
+  // Halaman yang tidak boleh dibuka -> kembali ke halaman awal role ini (bukan selalu Dashboard)
+  const home = defaultHome(user);
+  const deny = <Navigate to={home} replace />;
 
   return (
     <ErrorBoundary>
       <BrowserRouter>
         <Routes>
           <Route element={<AppLayout user={user} onLogout={handleLogout} onUserUpdate={handleUserUpdate} />}>
-            <Route path="/" element={<DashboardPage />} />
+            <Route path="/" element={canDashboard ? <DashboardPage /> : deny} />
             <Route
               path="/input-produksi"
-              element={canInput ? <InputProduksiPage /> : <Navigate to="/" replace />}
+              element={canInput ? <InputProduksiPage /> : deny}
             />
             <Route
               path="/wip"
-              element={canInput ? <WipStockPage /> : <Navigate to="/" replace />}
+              element={canInput ? <WipStockPage /> : deny}
             />
             <Route
               path="/laporan"
-              element={canViewLaporan ? <LaporanPage /> : <Navigate to="/" replace />}
+              element={canViewLaporan ? <LaporanPage /> : deny}
+            />
+            <Route
+              path="/master-gudang"
+              element={canMasterGudang ? <MasterGudangPage /> : deny}
+            />
+            <Route
+              path="/transaksi-masuk"
+              element={masukCreate ? <TransaksiInputPage kind="masuk" /> : deny}
+            />
+            <Route
+              path="/transaksi-keluar"
+              element={keluarCreate ? <TransaksiInputPage kind="keluar" /> : deny}
+            />
+            <Route
+              path="/laporan-gudang"
+              element={canLaporanGudang ? <LaporanGudangPage /> : deny}
             />
             <Route
               path="/users"
-              element={canManageUsers ? <UsersPage /> : <Navigate to="/" replace />}
+              element={canManageUsers ? <UsersPage /> : deny}
+            />
+            {/* Admin & owner: lihat profil user lain */}
+            <Route
+              path="/users/:id"
+              element={canManageUsers ? <UserProfilePage /> : deny}
             />
             <Route path="/profil" element={<ProfilePage />} />
           </Route>
-          <Route path="*" element={<Navigate to="/" replace />} />
+          <Route path="*" element={deny} />
         </Routes>
       </BrowserRouter>
       <Toaster />

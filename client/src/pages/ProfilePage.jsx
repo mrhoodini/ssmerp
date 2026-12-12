@@ -1,15 +1,18 @@
 import { useEffect, useRef, useState } from 'react';
-import { Link, useLocation, useOutletContext } from 'react-router-dom';
+import { useLocation, useOutletContext } from 'react-router-dom';
 import {
-  UserCircle2, KeyRound, ShieldCheck, Activity, Settings2, CheckCircle2, XCircle,
-  Clock, CalendarDays, Save, Loader2, ClipboardList, Boxes, ChevronRight, Camera, Trash2,
+  UserCircle2, KeyRound, ShieldCheck, Settings2, CheckCircle2, XCircle,
+  Clock, CalendarDays, Save, Loader2, Camera, Trash2,
 } from 'lucide-react';
+import { rolesOf, accessOf, defaultHome, ROLE_DESC } from '../lib/roles';
 import { apiJson, ROLE_LABEL, HOME_PREF_KEY } from '../lib/api';
 import { confirmDialog } from '../lib/confirm';
 import Avatar from '../components/Avatar';
 import PhotoCropper from '../components/PhotoCropper';
 import { toast } from '../lib/toast';
 import PasswordInput, { StrengthMeter } from '../components/PasswordInput';
+import ProfileActivity from '../components/ProfileActivity';
+import PermissionList from '../components/PermissionList';
 
 const BULAN = ['Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun', 'Jul', 'Agu', 'Sep', 'Okt', 'Nov', 'Des'];
 const fmtDateTime = (v) => {
@@ -18,50 +21,25 @@ const fmtDateTime = (v) => {
   if (Number.isNaN(d.getTime())) return '—';
   return `${d.getDate()} ${BULAN[d.getMonth()]} ${d.getFullYear()}, ${String(d.getHours()).padStart(2, '0')}.${String(d.getMinutes()).padStart(2, '0')}`;
 };
-const fmtYmd = (s) => {
-  if (!s) return '—';
-  const [y, m, d] = String(s).split('-').map(Number);
-  return `${d} ${BULAN[m - 1]} ${y}`;
-};
-const timeAgo = (v) => {
-  if (!v) return '';
-  const diff = (Date.now() - new Date(v).getTime()) / 1000;
-  if (diff < 60) return 'baru saja';
-  if (diff < 3600) return `${Math.floor(diff / 60)} menit lalu`;
-  if (diff < 86400) return `${Math.floor(diff / 3600)} jam lalu`;
-  if (diff < 86400 * 7) return `${Math.floor(diff / 86400)} hari lalu`;
-  return fmtDateTime(v);
-};
-
-// Hak akses per role (sama dengan aturan di App.jsx & server)
-const PERMS = [
-  { label: 'Melihat Dashboard', roles: ['admin', 'owner', 'operator', 'viewer'] },
-  { label: 'Melihat Laporan', roles: ['admin', 'owner', 'operator', 'viewer'] },
-  { label: 'Export laporan ke Excel', roles: ['admin', 'owner', 'operator'] },
-  { label: 'Input & edit Produksi Harian', roles: ['admin', 'operator'] },
-  { label: 'Input & edit Stok WIP', roles: ['admin', 'operator'] },
-  { label: 'Menghapus data produksi / WIP', roles: ['admin', 'operator'] },
-  { label: 'Mengelola akun user', roles: ['admin', 'owner'] },
-];
-const ROLE_DESC = {
-  admin: 'Akses penuh ke semua menu dan pengelolaan semua akun.',
-  owner: 'Memantau dashboard & laporan, serta mengelola akun operator dan viewer.',
-  operator: 'Mengisi data produksi harian dan stok WIP, serta melihat laporan.',
-  viewer: 'Hanya melihat dashboard dan laporan.',
-};
-
 const HOME_OPTIONS = [
-  { value: '/', label: 'Dashboard', needInput: false },
-  { value: '/input-produksi', label: 'Input Produksi Harian', needInput: true },
-  { value: '/wip', label: 'Stok WIP', needInput: true },
-  { value: '/laporan', label: 'Laporan', needInput: false },
+  { value: '/', label: 'Dashboard', show: (a) => a.canDashboard },
+  { value: '/input-produksi', label: 'Input Produksi Harian', show: (a) => a.canInput },
+  { value: '/wip', label: 'Stok WIP', show: (a) => a.canInput },
+  { value: '/laporan', label: 'Laporan Produksi & WIP', show: (a) => a.canViewLaporan },
+  { value: '/master-gudang', label: 'Master Gudang', show: (a) => a.canMasterGudang },
+  { value: '/transaksi-masuk', label: 'Transaksi Masuk', show: (a) => a.masukCreate },
+  { value: '/transaksi-keluar', label: 'Transaksi Keluar', show: (a) => a.keluarCreate },
+  { value: '/laporan-gudang', label: 'Laporan Gudang', show: (a) => a.canLaporanGudang },
+  { value: '/users', label: 'Manajemen User', show: (a) => a.canManageUsers },
 ];
 
 export default function ProfilePage() {
   const { user, onUserUpdate } = useOutletContext() || {};
   const location = useLocation();
-  const role = user?.role || 'viewer';
-  const canInput = ['admin', 'operator'].includes(role);
+  const roles = rolesOf(user);
+  const access = accessOf(user);
+  // Daftar "Hak Akses" hanya ditampilkan untuk admin
+  const isAdmin = roles.includes('admin');
 
   const [info, setInfo] = useState(null);
   const [loadErr, setLoadErr] = useState('');
@@ -73,7 +51,11 @@ export default function ProfilePage() {
   const [savingPw, setSavingPw] = useState(false);
   const pwRef = useRef(null);
 
-  const [home, setHome] = useState(() => localStorage.getItem(HOME_PREF_KEY) || '/');
+  // Pilihan tersimpan yang tidak boleh dibuka role ini -> tampilkan halaman awal bawaan role
+  const [home, setHome] = useState(() => {
+    const pref = localStorage.getItem(HOME_PREF_KEY);
+    return pref && HOME_OPTIONS.some((o) => o.value === pref && o.show(access)) ? pref : defaultHome(user);
+  });
 
   // Foto profil
   const fileRef = useRef(null);
@@ -130,8 +112,8 @@ export default function ProfilePage() {
       setInfo(data);
       setFullName(data.user.full_name || '');
       // Samakan data sesi dengan database (mis. nama diubah dari perangkat lain)
-      if (user && (data.user.full_name !== user.full_name || data.user.role !== user.role || (data.user.avatar || null) !== (user.avatar || null))) {
-        onUserUpdate?.({ full_name: data.user.full_name, role: data.user.role, avatar: data.user.avatar || null });
+      if (user && (data.user.full_name !== user.full_name || rolesOf(data.user).join() !== rolesOf(user).join() || (data.user.avatar || null) !== (user.avatar || null))) {
+        onUserUpdate?.({ full_name: data.user.full_name, role: data.user.role, roles: rolesOf(data.user), avatar: data.user.avatar || null });
       }
     } catch (e) {
       setLoadErr(e.message);
@@ -205,7 +187,6 @@ export default function ProfilePage() {
   };
 
   const u = info?.user;
-  const stats = info?.stats;
 
   return (
     <div className="page-scroll profile-page">
@@ -223,9 +204,9 @@ export default function ProfilePage() {
             <h1>{displayName}</h1>
             <div className="profile-sub">
               <span>@{user?.username}</span>
-              <span className={`role-badge role-${role}`}>{ROLE_LABEL[role] || role}</span>
+              {roles.map((r) => <span key={r} className={`role-badge role-${r}`}>{ROLE_LABEL[r] || r}</span>)}
             </div>
-            <p>{ROLE_DESC[role]}</p>
+            <p>{roles.map((r) => ROLE_DESC[r]).filter(Boolean).join(' ')}</p>
             <div className="photo-actions">
               <button type="button" className="btn btn-secondary btn-sm" onClick={() => fileRef.current?.click()}>
                 <Camera size={14} /> {user?.avatar ? 'Ganti foto' : 'Tambah foto'}
@@ -268,8 +249,8 @@ export default function ProfilePage() {
                 <div className="field-hint">Username tidak dapat diubah.</div>
               </div>
               <div className="form-field">
-                <label>Role / hak akses</label>
-                <input className="input" value={ROLE_LABEL[role] || role} readOnly disabled />
+                <label>Role</label>
+                <input className="input" value={roles.map((r) => ROLE_LABEL[r] || r).join(', ')} readOnly disabled />
                 <div className="field-hint">Diatur oleh admin.</div>
               </div>
             </div>
@@ -315,63 +296,21 @@ export default function ProfilePage() {
         </div>
 
         <div className="profile-col">
-          <div className="content-card card-pad">
-            <div className="card-title"><Activity size={18} /> Aktivitas Saya</div>
-            <div className="mini-stats">
-              <div><b>{stats ? stats.produksi_bulan_ini : '—'}</b><span>Input produksi<br />bulan ini</span></div>
-              <div><b>{stats ? stats.wip_bulan_ini : '—'}</b><span>Input stok WIP<br />bulan ini</span></div>
-            </div>
-            {info && info.recent.length === 0 && (
-              <p className="muted-note">Belum ada data yang Anda input atau ubah.</p>
-            )}
-            {info && info.recent.length > 0 && (
-              <ul className="activity-list">
-                {info.recent.map((r) => {
-                  const isProd = r.jenis === 'produksi';
-                  const Icon = isProd ? ClipboardList : Boxes;
-                  const label = isProd ? `Produksi · ${r.shift || ''}` : 'Stok WIP';
-                  const to = canInput ? (isProd ? `/input-produksi?edit=${r.id}` : `/wip?edit=${r.id}`) : null;
-                  const body = (
-                    <>
-                      <span className={`act-icon ${isProd ? 'prod' : 'wip'}`}><Icon size={15} /></span>
-                      <span className="act-text">
-                        <b>{label}</b>
-                        <small>Tanggal {fmtYmd(r.tanggal)} · {r.dibuat ? 'Anda input' : 'Anda ubah'} · disimpan {timeAgo(r.updated_at || r.created_at)}</small>
-                      </span>
-                      {to && <ChevronRight size={15} className="act-go" />}
-                    </>
-                  );
-                  return (
-                    <li key={`${r.jenis}-${r.id}`}>
-                      {to ? <Link to={to} title="Buka untuk diedit">{body}</Link> : <div>{body}</div>}
-                    </li>
-                  );
-                })}
-              </ul>
-            )}
-          </div>
+          <ProfileActivity info={info} person={user} self viewer={user} />
 
-          <div className="content-card card-pad">
-            <div className="card-title"><ShieldCheck size={18} /> Hak Akses Anda</div>
-            <ul className="perm-list">
-              {PERMS.map((p) => {
-                const ok = p.roles.includes(role);
-                return (
-                  <li key={p.label} className={ok ? 'ok' : 'no'}>
-                    {ok ? <CheckCircle2 size={16} /> : <XCircle size={16} />}
-                    <span>{p.label}</span>
-                  </li>
-                );
-              })}
-            </ul>
-          </div>
+          {isAdmin && (
+            <div className="content-card card-pad">
+              <div className="card-title"><ShieldCheck size={18} /> Hak Akses Anda</div>
+              <PermissionList access={access} />
+            </div>
+          )}
 
           <div className="content-card card-pad">
             <div className="card-title"><Settings2 size={18} /> Preferensi</div>
             <div className="form-field">
               <label htmlFor="pf-home">Halaman pertama setelah login</label>
               <select id="pf-home" className="input" value={home} onChange={(e) => saveHome(e.target.value)}>
-                {HOME_OPTIONS.filter((o) => !o.needInput || canInput).map((o) => (
+                {HOME_OPTIONS.filter((o) => o.show(access)).map((o) => (
                   <option key={o.value} value={o.value}>{o.label}</option>
                 ))}
               </select>

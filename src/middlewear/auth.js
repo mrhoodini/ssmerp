@@ -1,5 +1,6 @@
 const jwt = require('jsonwebtoken');
 const pool = require('../config/db');
+const { rolesOf, hasAnyRole } = require('../config/roles');
 
 const JWT_EXPIRES_IN = process.env.JWT_EXPIRES_IN || '12h';
 
@@ -42,7 +43,7 @@ const authenticate = async (req, res, next) => {
     }
 
     const result = await pool.query(
-      'SELECT id, username, full_name, role, is_active, password_changed_at FROM users WHERE id = $1',
+      'SELECT id, username, full_name, role, roles, is_active, password_changed_at FROM users WHERE id = $1',
       [payload.sub]
     );
     const user = result.rows[0];
@@ -54,6 +55,7 @@ const authenticate = async (req, res, next) => {
       return res.status(401).json({ message: 'Password akun ini sudah diganti. Silakan login ulang.' });
     }
     delete user.password_changed_at;
+    user.roles = rolesOf(user);
 
     req.user = user;
     return next();
@@ -63,9 +65,10 @@ const authenticate = async (req, res, next) => {
   }
 };
 
-// Batasi berdasarkan role. Pakai SETELAH authenticate.
+// Batasi berdasarkan role (user boleh punya banyak role; cukup punya salah satu. Admin selalu lolos).
+// Pakai SETELAH authenticate.
 const requireRole = (...roles) => (req, res, next) => {
-  if (!req.user || !roles.includes(req.user.role)) {
+  if (!req.user || !hasAnyRole(req.user, ...roles)) {
     return res.status(403).json({ message: 'Anda tidak memiliki izin untuk aksi ini.' });
   }
   return next();

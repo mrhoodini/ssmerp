@@ -1,25 +1,37 @@
 import { useEffect, useMemo, useState } from 'react';
+import { Link } from 'react-router-dom';
 import {
   UserPlus, RefreshCw, Shield, Trash2, KeyRound, Search, Users as UsersIcon, UserCheck, UserX, Loader2, X, Power,
-  BadgeCheck, Ban,
+  BadgeCheck, Ban, ShieldCheck, UserCircle2,
 } from 'lucide-react';
-import { apiJson, getSessionUser, ROLE_LABEL } from '../lib/api';
+import { apiJson, getSessionUser } from '../lib/api';
+import { ALL_ROLES, ROLE_LABEL, ROLE_HINT, rolesOf, canAssignRoles, hasAnyRole, accessOf } from '../lib/roles';
 import Avatar from '../components/Avatar';
 import { toast } from '../lib/toast';
 import { confirmDialog } from '../lib/confirm';
 import PasswordInput, { StrengthMeter } from '../components/PasswordInput';
+import { useLiveDoing } from '../lib/liveActivity';
+import LiveDoing, { liveOf } from '../components/LiveDoing';
 
-const ROLES = ['admin', 'owner', 'operator', 'viewer'];
-const ROLE_HINT = {
-  admin: 'Akses penuh semua menu',
-  owner: 'Dashboard, laporan, kelola operator/viewer',
-  operator: 'Input produksi & stok WIP, laporan',
-  viewer: 'Hanya melihat dashboard & laporan',
-};
+const ROLES = ALL_ROLES;
 
-// Sama dengan aturan server: owner hanya boleh mengelola operator & viewer
-const canManageRole = (actorRole, targetRole) =>
-  actorRole === 'admin' || (actorRole === 'owner' && ['operator', 'viewer'].includes(targetRole));
+// Pemilih banyak role (checkbox). Satu user boleh punya beberapa role sekaligus.
+function RoleChecklist({ value, onChange, allowed, idPrefix }) {
+  const toggle = (r) => onChange(value.includes(r) ? value.filter((x) => x !== r) : [...value, r]);
+  return (
+    <div className="role-check-grid">
+      {allowed.map((r) => (
+        <label key={r} className={`role-check ${value.includes(r) ? 'on' : ''}`} htmlFor={`${idPrefix}-${r}`}>
+          <input id={`${idPrefix}-${r}`} type="checkbox" checked={value.includes(r)} onChange={() => toggle(r)} />
+          <span>
+            <b>{ROLE_LABEL[r]}</b>
+            <small>{ROLE_HINT[r]}</small>
+          </span>
+        </label>
+      ))}
+    </div>
+  );
+}
 
 const BULAN = ['Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun', 'Jul', 'Agu', 'Sep', 'Okt', 'Nov', 'Des'];
 
@@ -41,12 +53,16 @@ const fullDateTime = (v) => {
   if (!v || Number.isNaN(d.getTime())) return 'belum pernah';
   return d.toLocaleString('id-ID', { dateStyle: 'medium', timeStyle: 'short' });
 };
-function presenceSub(u) {
+function presenceSub(u, live) {
   const p = presenceOf(u);
-  if (p === 'online') return 'Sedang membuka SSMERP';
+  if (p === 'online') {
+    if (!live) return 'Sedang membuka SSMERP';
+    return `Di ${live.page}${!live.doing && live.since ? ` · ${live.since}` : ''}`;
+  }
   if (p === 'idle') {
     const mins = u.last_active_at ? Math.max(1, Math.floor((Date.now() - new Date(u.last_active_at).getTime()) / 60000)) : 0;
-    return mins ? `Tab terbuka · tidak dipakai ${mins} menit` : 'Tab terbuka · tidak dipakai';
+    const base = mins ? `Tab terbuka · tidak dipakai ${mins} menit` : 'Tab terbuka · tidak dipakai';
+    return live ? `${base} · di ${live.page}` : base;
   }
   if (u.last_seen_at) return `Terakhir dilihat ${agoText(u.last_seen_at)}`;
   if (u.last_login_at) return `Login terakhir ${agoText(u.last_login_at)}`;
@@ -55,9 +71,9 @@ function presenceSub(u) {
 
 export default function UsersPage() {
   const currentUser = getSessionUser();
-  const actorRole = currentUser?.role;
-  const canManageUsers = ['admin', 'owner'].includes(actorRole);
-  const allowedRoles = ROLES.filter((r) => canManageRole(actorRole, r));
+  const isOwnerOnly = !hasAnyRole(currentUser, 'admin') && (rolesOf(currentUser).includes('owner') || rolesOf(currentUser).includes('user_admin'));
+  const canManageUsers = accessOf(currentUser).canManageUsers;
+  const allowedRoles = ROLES.filter((r) => canAssignRoles(currentUser, [r]));
 
   const [users, setUsers] = useState([]);
   const [loading, setLoading] = useState(false);
@@ -70,15 +86,22 @@ export default function UsersPage() {
   const [fullName, setFullName] = useState('');
   const [username, setUsername] = useState('');
   const [password, setPassword] = useState('');
-  const [role, setRole] = useState('operator');
+  const [newRoles, setNewRoles] = useState(['produksi']);
 
   const [query, setQuery] = useState('');
   const [roleFilter, setRoleFilter] = useState('all');
+
+  const [rolesFor, setRolesFor] = useState(null);
+  const [rolesDraft, setRolesDraft] = useState([]);
+  const [rolesErr, setRolesErr] = useState('');
+  const [savingRoles, setSavingRoles] = useState(false);
 
   const [resetFor, setResetFor] = useState(null);
   const [resetPw, setResetPw] = useState('');
   const [resetErr, setResetErr] = useState('');
   const [resetting, setResetting] = useState(false);
+  const nameOf = (u) => (u ? u.full_name || `@${u.username}` : '');
+  useLiveDoing(showForm ? 'Menambah user baru' : rolesFor ? `Mengubah role ${nameOf(rolesFor)}` : resetFor ? `Reset password ${nameOf(resetFor)}` : null);
 
   // silent = penyegaran otomatis di latar belakang (tanpa animasi muat & tanpa pesan error)
   const loadUsers = async (silent = false) => {
@@ -100,10 +123,10 @@ export default function UsersPage() {
   useEffect(() => {
     if (!canManageUsers) return undefined;
     loadUsers();
-    // Status online diperbarui otomatis tiap 30 detik selama halaman terlihat
+    // Status online & aktivitas saat ini diperbarui otomatis tiap 15 detik selama halaman terlihat
     const t = setInterval(() => {
       if (document.visibilityState === 'visible') loadUsers(true);
-    }, 30000);
+    }, 15000);
     return () => clearInterval(t);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
@@ -119,7 +142,7 @@ export default function UsersPage() {
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase();
     return users.filter((u) => {
-      if (roleFilter !== 'all' && u.role !== roleFilter) return false;
+      if (roleFilter !== 'all' && !rolesOf(u).includes(roleFilter)) return false;
       if (!q) return true;
       return `${u.full_name || ''} ${u.username}`.toLowerCase().includes(q);
     });
@@ -129,7 +152,7 @@ export default function UsersPage() {
     setFullName('');
     setUsername('');
     setPassword('');
-    setRole(allowedRoles.includes('operator') ? 'operator' : allowedRoles[0]);
+    setNewRoles(allowedRoles.includes('produksi') ? ['produksi'] : allowedRoles.slice(0, 1));
     setFormErr('');
   };
 
@@ -149,13 +172,17 @@ export default function UsersPage() {
       setFormErr('Password minimal 8 karakter.');
       return;
     }
+    if (newRoles.length === 0) {
+      setFormErr('Pilih minimal satu role.');
+      return;
+    }
     setSaving(true);
     try {
       await apiJson('/api/users', {
         method: 'POST',
-        body: { full_name: fullName.trim(), username: username.trim(), password, role, is_active: true },
+        body: { full_name: fullName.trim(), username: username.trim(), password, roles: newRoles, is_active: true },
       });
-      toast.success('User ditambahkan', `Akun "${username.trim()}" (${ROLE_LABEL[role]}) siap dipakai.`);
+      toast.success('User ditambahkan', `Akun "${username.trim()}" (${newRoles.map((r) => ROLE_LABEL[r]).join(', ')}) siap dipakai.`);
       resetForm();
       setShowForm(false);
       await loadUsers();
@@ -209,6 +236,31 @@ export default function UsersPage() {
     }
   };
 
+  const openRoles = (u) => {
+    setRolesFor(u);
+    setRolesDraft(rolesOf(u));
+    setRolesErr('');
+  };
+
+  const submitRoles = async (e) => {
+    e.preventDefault();
+    if (rolesDraft.length === 0) {
+      setRolesErr('Pilih minimal satu role.');
+      return;
+    }
+    setSavingRoles(true);
+    try {
+      await apiJson(`/api/users/${rolesFor.id}/roles`, { method: 'PATCH', body: { roles: rolesDraft } });
+      toast.success('Role diperbarui', `${rolesFor.full_name || rolesFor.username}: ${rolesDraft.map((r) => ROLE_LABEL[r]).join(', ')}`);
+      setRolesFor(null);
+      await loadUsers();
+    } catch (err) {
+      setRolesErr(err.message);
+    } finally {
+      setSavingRoles(false);
+    }
+  };
+
   const openReset = (u) => {
     setResetFor(u);
     setResetPw('');
@@ -252,7 +304,7 @@ export default function UsersPage() {
       <div className="welcome-section">
         <div>
           <h1>Manajemen User &amp; Role</h1>
-          <p>Kelola akun karyawan yang dapat masuk ke SSMERP{actorRole === 'owner' ? ' (owner dapat mengelola operator & viewer)' : ''}.</p>
+          <p>Kelola akun karyawan yang dapat masuk ke SSMERP{isOwnerOnly ? ' (Anda dapat mengelola semua akun selain admin & owner)' : ''}. Kolom Kehadiran menunjukkan halaman yang sedang dibuka dan apa yang sedang dikerjakan.</p>
         </div>
         <div className="head-actions">
           <button type="button" onClick={() => loadUsers()} disabled={loading} className="btn btn-secondary">
@@ -297,12 +349,10 @@ export default function UsersPage() {
                 autoComplete="new-password" placeholder="Minimal 8 karakter" icon={false} />
               <StrengthMeter value={password} />
             </div>
-            <div className="form-field">
-              <label htmlFor="nu-role">Role / hak akses</label>
-              <select id="nu-role" className="input" value={role} onChange={(e) => setRole(e.target.value)}>
-                {allowedRoles.map((r) => <option key={r} value={r}>{ROLE_LABEL[r]}</option>)}
-              </select>
-              <div className="field-hint">{ROLE_HINT[role]}</div>
+            <div className="form-field u-form-wide">
+              <label>Role / hak akses</label>
+              <RoleChecklist value={newRoles} onChange={setNewRoles} allowed={allowedRoles} idPrefix="nu-role" />
+              <div className="field-hint">Boleh lebih dari satu role — hak akses digabung.</div>
             </div>
           </div>
           <div className="card-actions">
@@ -360,9 +410,10 @@ export default function UsersPage() {
                 {filtered.map((u) => {
                   const active = u.is_active !== false;
                   const isSelf = u.id === currentUser?.id || u.username === currentUser?.username;
-                  const manageable = !isSelf && canManageRole(actorRole, u.role);
+                  const manageable = !isSelf && canAssignRoles(currentUser, rolesOf(u));
                   const busy = busyId === u.id;
                   const p = presenceOf(u);
+                  const live = liveOf(u);
                   return (
                     <tr key={u.id ?? u.username} className={active ? '' : 'is-off'}>
                       <td data-label="Pengguna">
@@ -377,7 +428,11 @@ export default function UsersPage() {
                           </div>
                         </div>
                       </td>
-                      <td data-label="Role"><span className={`role-badge role-${u.role}`}>{ROLE_LABEL[u.role] || u.role}</span></td>
+                      <td data-label="Role">
+                        <div className="role-badges">
+                          {rolesOf(u).map((r) => <span key={r} className={`role-badge role-${r}`}>{ROLE_LABEL[r] || r}</span>)}
+                        </div>
+                      </td>
                       <td data-label="Akun">
                         <span className={`status-pill ${active ? 'on' : 'off'}`} title={active ? 'Akun boleh dipakai login' : 'Akun dinonaktifkan, tidak bisa login'}>
                           {active ? <BadgeCheck size={13} /> : <Ban size={13} />} {active ? 'Aktif' : 'Nonaktif'}
@@ -388,26 +443,36 @@ export default function UsersPage() {
                           <span className="presence-dot" />
                           <span className="presence-text">
                             <b>{PRESENCE_LABEL[p]}</b>
-                            <small>{presenceSub(u)}</small>
+                            <small>{presenceSub(u, live)}</small>
+                            {p === 'online' && <LiveDoing live={live} />}
                           </span>
                         </div>
                       </td>
                       <td data-label="Aksi" className="u-act-col">
-                        {manageable ? (
-                          <div className="u-actions">
-                            <button type="button" className="btn btn-secondary btn-sm" disabled={busy} onClick={() => openReset(u)} title="Reset password">
-                              <KeyRound size={14} /> Reset
-                            </button>
-                            <button type="button" className="btn btn-secondary btn-sm" disabled={busy} onClick={() => handleToggleActive(u)}>
-                              <Power size={14} /> {active ? 'Nonaktifkan' : 'Aktifkan'}
-                            </button>
-                            <button type="button" className="btn btn-sm u-del" disabled={busy} onClick={() => handleDeleteUser(u)} title="Hapus akun" aria-label={`Hapus akun ${u.username}`}>
-                              <Trash2 size={14} />
-                            </button>
-                          </div>
-                        ) : (
-                          <span className="u-muted u-note">{isSelf ? 'Ubah lewat Profil' : 'Hanya admin'}</span>
-                        )}
+                        <div className="u-actions">
+                          {/* Admin & owner boleh melihat profil SEMUA user (termasuk yang tidak bisa dikelola) */}
+                          <Link to={isSelf ? '/profil' : `/users/${u.id}`} className="btn btn-secondary btn-sm" title={`Lihat profil ${u.full_name || u.username}`}>
+                            <UserCircle2 size={14} /> Profil
+                          </Link>
+                          {manageable ? (
+                            <>
+                              <button type="button" className="btn btn-secondary btn-sm" disabled={busy} onClick={() => openRoles(u)} title="Edit role">
+                                <ShieldCheck size={14} /> Role
+                              </button>
+                              <button type="button" className="btn btn-secondary btn-sm" disabled={busy} onClick={() => openReset(u)} title="Reset password">
+                                <KeyRound size={14} /> Reset
+                              </button>
+                              <button type="button" className="btn btn-secondary btn-sm" disabled={busy} onClick={() => handleToggleActive(u)}>
+                                <Power size={14} /> {active ? 'Nonaktifkan' : 'Aktifkan'}
+                              </button>
+                              <button type="button" className="btn btn-sm u-del" disabled={busy} onClick={() => handleDeleteUser(u)} title="Hapus akun" aria-label={`Hapus akun ${u.username}`}>
+                                <Trash2 size={14} /> Hapus
+                              </button>
+                            </>
+                          ) : (
+                            <span className="u-muted u-note">{isSelf ? 'Ubah lewat Profil' : 'Hanya admin'}</span>
+                          )}
+                        </div>
                       </td>
                     </tr>
                   );
@@ -417,6 +482,26 @@ export default function UsersPage() {
           </div>
         )}
       </div>
+
+      {rolesFor && (
+        <div className="modal-backdrop" role="presentation" onMouseDown={() => !savingRoles && setRolesFor(null)}>
+          <form className="modal-card modal-wide" role="dialog" aria-modal="true" aria-labelledby="ur-title" onMouseDown={(e) => e.stopPropagation()} onSubmit={submitRoles} noValidate>
+            <div className="modal-title" id="ur-title">Edit role</div>
+            <p className="modal-desc">
+              Atur role untuk <b>{rolesFor.full_name || rolesFor.username}</b> (@{rolesFor.username}). Satu user boleh punya beberapa role;
+              perubahan langsung berlaku pada permintaan berikutnya.
+            </p>
+            {rolesErr && <div className="alert alert-error" role="alert">{rolesErr}</div>}
+            <RoleChecklist value={rolesDraft} onChange={setRolesDraft} allowed={allowedRoles} idPrefix="er-role" />
+            <div className="modal-actions" style={{ marginTop: 14 }}>
+              <button type="button" className="btn btn-secondary" onClick={() => setRolesFor(null)} disabled={savingRoles}>Batal</button>
+              <button type="submit" className="btn btn-primary" disabled={savingRoles}>
+                {savingRoles ? <Loader2 size={16} className="spin" /> : <ShieldCheck size={16} />} Simpan role
+              </button>
+            </div>
+          </form>
+        </div>
+      )}
 
       {resetFor && (
         <div className="modal-backdrop" role="presentation" onMouseDown={() => !resetting && setResetFor(null)}>

@@ -1,32 +1,9 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useLocation } from 'react-router-dom';
-import { Bell, ChevronRight, ClipboardList, Boxes, FileText } from 'lucide-react';
+import { Bell, ChevronRight, ClipboardList, FileText } from 'lucide-react';
 import { API_BASE } from '../lib/api';
 import Avatar from './Avatar';
-
-const BULAN = ['Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun', 'Jul', 'Agu', 'Sep', 'Okt', 'Nov', 'Des'];
-const fmtTanggal = (ymd) => {
-  const [y, m, d] = String(ymd || '').split('-').map(Number);
-  return y ? `${d} ${BULAN[m - 1]} ${y}` : '-';
-};
-const shiftLabel = (s) => String(s || '').replace('SHIFT ', 'Shift ');
-
-// "baru saja", "5 menit lalu", "3 jam lalu", "kemarin 14.20", "8 Des, 14.20"
-function waktuRelatif(iso) {
-  const t = new Date(iso);
-  if (Number.isNaN(t.getTime())) return '';
-  const diff = (Date.now() - t.getTime()) / 1000;
-  if (diff < 60) return 'baru saja';
-  if (diff < 3600) return `${Math.floor(diff / 60)} menit lalu`;
-  const jam = t.toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' });
-  const today = new Date();
-  const sameDay = (a, b) => a.toDateString() === b.toDateString();
-  if (sameDay(t, today)) return `${Math.floor(diff / 3600)} jam lalu`;
-  const kemarin = new Date(today);
-  kemarin.setDate(today.getDate() - 1);
-  if (sameDay(t, kemarin)) return `kemarin ${jam}`;
-  return `${t.getDate()} ${BULAN[t.getMonth()]}, ${jam}`;
-}
+import { ACTIVITY_ICON as ICON, describeActivity as describe, waktuRelatif } from '../lib/activityText';
 
 const seenKey = (userId) => `ssmerp_activity_seen_${userId || 'x'}`;
 
@@ -127,7 +104,7 @@ export default function NotificationBell({ user, onOpenItem }) {
         <div className="popover act-pop" role="dialog" aria-label="Aktivitas terbaru">
           <div className="popover-head">
             <strong>Aktivitas Terbaru</strong>
-            <small>Input &amp; perubahan laporan oleh semua pengguna</small>
+            <small>Input &amp; perubahan data oleh semua pengguna</small>
           </div>
           {!data ? (
             <div className="popover-empty">Memuat…</div>
@@ -139,7 +116,8 @@ export default function NotificationBell({ user, onOpenItem }) {
                 const actor = data.actors?.[i.userId];
                 const nama = isMine(i) ? 'Anda' : i.nama || 'Seseorang';
                 const isNew = !isMine(i) && new Date(i.waktu).getTime() > highlightAfter;
-                const Icon = i.jenis === 'wip' ? Boxes : ClipboardList;
+                const Icon = ICON[i.jenis] || ClipboardList;
+                const d = describe(i);
                 return (
                   <li key={i.key}>
                     <button type="button" className={`act-item ${isNew ? 'is-new' : ''}`} onClick={() => pick(i)}>
@@ -149,13 +127,11 @@ export default function NotificationBell({ user, onOpenItem }) {
                       </span>
                       <span className="act-body">
                         <span className="act-text">
-                          <b>{nama}</b> {i.aksi === 'edit' ? 'mengubah' : 'menginput'}{' '}
-                          {i.jenis === 'wip' ? 'Stok WIP' : 'Laporan Produksi'}
+                          <b>{nama}</b> {d.text}
                         </span>
                         <span className="act-meta">
-                          {fmtTanggal(i.tanggal)}
-                          {i.jenis !== 'wip' && i.shift ? ` · ${shiftLabel(i.shift)}` : ''}
-                          <span className="act-dot">•</span>
+                          {d.meta.filter(Boolean).join(' · ')}
+                          {d.meta.some(Boolean) && <span className="act-dot">•</span>}
                           {waktuRelatif(i.waktu)}
                         </span>
                       </span>

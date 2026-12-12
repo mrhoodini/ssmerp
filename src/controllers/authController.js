@@ -2,6 +2,8 @@ const crypto = require('crypto');
 const bcrypt = require('bcryptjs');
 const pool = require('../config/db');
 const { signToken } = require('../middlewear/auth');
+const { rolesOf } = require('../config/roles');
+const { buildProfile } = require('../utils/profileData');
 
 const BCRYPT_COST = 12;
 // Hash palsu untuk menyamakan waktu respon saat username tidak ada (cegah user enumeration)
@@ -52,7 +54,7 @@ const login = async (req, res) => {
 
   try {
     const result = await pool.query(
-      'SELECT id, username, password_hash, full_name, role, is_active, avatar FROM users WHERE username = $1',
+      'SELECT id, username, password_hash, full_name, role, roles, is_active, avatar FROM users WHERE username = $1',
       [username]
     );
     const user = result.rows[0];
@@ -94,7 +96,8 @@ const login = async (req, res) => {
         id: user.id,
         username: user.username,
         full_name: user.full_name,
-        role: user.role,
+        role: rolesOf(user)[0],
+        roles: rolesOf(user),
         avatar: user.avatar || null,
       },
     });
@@ -116,42 +119,9 @@ const nowToSecond = () => new Date(Math.floor(Date.now() / 1000) * 1000);
 
 const getMe = async (req, res) => {
   try {
-    const u = await pool.query(
-      `SELECT id, username, full_name, role, is_active, created_at, last_login_at, password_changed_at, avatar
-       FROM users WHERE id = $1`,
-      [req.user.id]
-    );
-    if (!u.rows[0]) return res.status(404).json({ message: 'Akun tidak ditemukan.' });
-
-    // Riwayat input milik user ini (dibuat atau terakhir diubah olehnya)
-    const recent = await pool.query(
-      `SELECT * FROM (
-         SELECT 'produksi' AS jenis, id, tanggal::text AS tanggal, shift,
-                created_at, updated_at, (created_by = $1) AS dibuat
-         FROM (SELECT p.*, ROW_NUMBER() OVER (PARTITION BY tanggal, shift ORDER BY id DESC) AS rn
-               FROM produksi_harian p) p
-         WHERE rn = 1 AND (created_by = $1 OR updated_by = $1)
-         UNION ALL
-         SELECT 'wip' AS jenis, id, tanggal::text AS tanggal, shift,
-                created_at, updated_at, (created_by = $1) AS dibuat
-         FROM (SELECT w.*, ROW_NUMBER() OVER (PARTITION BY tanggal ORDER BY id DESC) AS rn
-               FROM wip_harian w) w
-         WHERE rn = 1 AND (created_by = $1 OR updated_by = $1)
-       ) x
-       ORDER BY COALESCE(updated_at, created_at) DESC NULLS LAST
-       LIMIT 8`,
-      [req.user.id]
-    );
-    const stats = await pool.query(
-      `SELECT
-         (SELECT COUNT(*) FROM produksi_harian WHERE (created_by = $1 OR updated_by = $1)
-            AND COALESCE(updated_at, created_at) >= date_trunc('month', NOW()))::int AS produksi_bulan_ini,
-         (SELECT COUNT(*) FROM wip_harian WHERE (created_by = $1 OR updated_by = $1)
-            AND COALESCE(updated_at, created_at) >= date_trunc('month', NOW()))::int AS wip_bulan_ini`,
-      [req.user.id]
-    );
-
-    return res.json({ user: u.rows[0], recent: recent.rows, stats: stats.rows[0] });
+    const data = await buildProfile(req.user.id);
+    if (!data) return res.status(404).json({ message: 'Akun tidak ditemukan.' });
+    return res.json(data);
   } catch (error) {
     console.error('getMe error:', error);
     return res.status(500).json({ message: 'Gagal memuat profil.' });
@@ -164,7 +134,7 @@ const updateMe = async (req, res) => {
   if (fullName.length > 100) return res.status(400).json({ message: 'Nama lengkap maksimal 100 karakter.' });
   try {
     const r = await pool.query(
-      'UPDATE users SET full_name = $1 WHERE id = $2 RETURNING id, username, full_name, role',
+      'UPDATE users SET full_name = $1 WHERE id = $2 RETURNING id, username, full_name, role, roles',
       [fullName, req.user.id]
     );
     return res.json({ message: 'Profil diperbarui.', user: r.rows[0] });
@@ -191,7 +161,7 @@ const changePassword = async (req, res) => {
     return res.status(400).json({ message: 'Password baru harus berbeda dari password lama.' });
   }
   try {
-    const r = await pool.query('SELECT id, role, password_hash FROM users WHERE id = $1', [req.user.id]);
+    const r = await pool.query('SELECT id, role, roles, password_hash FROM users WHERE id = $1', [req.user.id]);
     const user = r.rows[0];
     if (!user) return res.status(404).json({ message: 'Akun tidak ditemukan.' });
     const { ok } = await verifyPassword(current, user.password_hash);
@@ -246,15 +216,30 @@ const deleteAvatar = async (req, res) => {
 // Status online: browser mengirim "detak" tiap ±45 detik selama website terbuka.
 // active=false -> tab terbuka tapi tidak dipakai (disembunyikan / tidak ada gerakan ±5 menit).
 // ---------------------------------------------------------------------------
+// page  = halaman yang sedang dibuka (mis. "/input-produksi?edit=12"); hanya dikirim tab yang terlihat,
+//         tab tersembunyi tidak menimpa halaman dari tab yang sedang dipakai.
+// doing = sedang mengerjakan apa (mis. "Mengedit barang SPR001"), dirty = ada isian belum disimpan.
 const heartbeat = async (req, res) => {
-  const active = req.body?.active !== false;
+  const body = req.body || {};
+  const active = body.active !== false;
+  const page = typeof body.page === 'string' && body.page.startsWith('/') ? body.page.slice(0, 200) : null;
+  const doing = typeof body.doing === 'string' && body.doing.trim() ? body.doing.trim().slice(0, 160) : null;
+  const dirty = body.dirty === true;
   try {
-    await pool.query(
-      active
-        ? 'UPDATE users SET last_seen_at = NOW(), last_active_at = NOW() WHERE id = $1'
-        : 'UPDATE users SET last_seen_at = NOW() WHERE id = $1',
-      [req.user.id]
-    );
+    const seen = active ? 'last_seen_at = NOW(), last_active_at = NOW()' : 'last_seen_at = NOW()';
+    if (page) {
+      await pool.query(
+        `UPDATE users SET ${seen},
+                current_since = CASE WHEN current_path IS DISTINCT FROM $2 OR current_doing IS DISTINCT FROM $3
+                                       OR current_dirty IS DISTINCT FROM $4 OR current_since IS NULL
+                                     THEN NOW() ELSE current_since END,
+                current_path = $2, current_doing = $3, current_dirty = $4
+          WHERE id = $1`,
+        [req.user.id, page, doing, dirty]
+      );
+    } else {
+      await pool.query(`UPDATE users SET ${seen} WHERE id = $1`, [req.user.id]);
+    }
     return res.status(204).end();
   } catch (error) {
     console.error('heartbeat error:', error);
@@ -265,7 +250,10 @@ const heartbeat = async (req, res) => {
 // Keluar -> langsung tampil Offline (tanpa menunggu detak berhenti)
 const logout = async (req, res) => {
   try {
-    await pool.query('UPDATE users SET logged_out_at = NOW() WHERE id = $1', [req.user.id]);
+    await pool.query(
+      'UPDATE users SET logged_out_at = NOW(), current_path = NULL, current_doing = NULL, current_dirty = FALSE, current_since = NULL WHERE id = $1',
+      [req.user.id]
+    );
   } catch (error) {
     console.error('logout error:', error);
   }
