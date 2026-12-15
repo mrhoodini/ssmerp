@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { Link, Navigate, useParams, useOutletContext } from 'react-router-dom';
 import {
-  ArrowLeft, Clock, KeyRound, CalendarDays, UserCircle2, ShieldCheck, XCircle, BadgeCheck, Ban, RefreshCw, Loader2,
+  ArrowLeft, Clock, KeyRound, CalendarDays, UserCircle2, ShieldCheck, XCircle, BadgeCheck, Ban,
 } from 'lucide-react';
 import { apiJson } from '../lib/api';
 import { rolesOf, accessOf, ROLE_LABEL, ROLE_DESC } from '../lib/roles';
@@ -82,9 +82,6 @@ export default function UserProfilePage() {
     <div className="page-scroll profile-page">
       <div className="up-top">
         <Link to="/users" className="btn btn-secondary btn-sm"><ArrowLeft size={14} /> Kembali ke Manajemen User</Link>
-        <button type="button" className="btn btn-secondary btn-sm" onClick={() => load()} disabled={loading}>
-          {loading ? <Loader2 size={14} className="spin" /> : <RefreshCw size={14} />} Muat ulang
-        </button>
       </div>
 
       {loadErr && (

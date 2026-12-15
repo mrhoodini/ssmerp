@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
 import {
-  Warehouse, RefreshCw, Search, Plus, Pencil, Trash2, Download, Tags, X, Loader2, Shield, Lock,
+  Warehouse, Search, Plus, Pencil, Trash2, Download, Tags, X, Loader2, Shield, Lock,
   ChevronLeft, ChevronRight, PackageSearch, Save, CalendarClock, BookOpenText,
 } from 'lucide-react';
 import { apiJson, API_BASE, getSessionUser } from '../lib/api';
@@ -10,6 +10,7 @@ import { toast } from '../lib/toast';
 import { confirmDialog } from '../lib/confirm';
 import KartuStokModal from '../components/KartuStokModal';
 import { useLiveDoing } from '../lib/liveActivity';
+import { useRegisterUnsaved, guardClose } from '../lib/unsavedGuard';
 
 const PAGE_SIZE = 50;
 
@@ -140,25 +141,28 @@ export default function MasterGudangPage() {
   // ---- Form tambah / ubah barang ----
   const openAdd = () => {
     const prefix = kodeFilter !== 'all' ? kodeFilter : kode[0]?.kode || '';
-    setForm({ mode: 'add', values: { ...emptyForm(), prefix, nomor: prefix ? nextNumber(prefix) : '', kategori: kode.find((k) => k.kode === prefix)?.detail || '' } });
+    const values = { ...emptyForm(), prefix, nomor: prefix ? nextNumber(prefix) : '', kategori: kode.find((k) => k.kode === prefix)?.detail || '' };
+    setForm({ mode: 'add', values, initial: values });
     setFormErr('');
   };
   const openEdit = (it) => {
-    setForm({
-      mode: 'edit',
-      original: it,
-      values: {
-        ...emptyForm(),
-        nama_barang: it.nama_barang,
-        satuan: it.satuan,
-        qty_awal: String(it.qty_awal ?? ''),
-        kategori: it.kategori,
-        minimum_stok: String(it.minimum_stok ?? ''),
-        harga_barang: it.harga_barang === undefined ? '' : String(it.harga_barang ?? ''),
-      },
-    });
+    const values = {
+      ...emptyForm(),
+      nama_barang: it.nama_barang,
+      satuan: it.satuan,
+      qty_awal: String(it.qty_awal ?? ''),
+      kategori: it.kategori,
+      minimum_stok: String(it.minimum_stok ?? ''),
+      harga_barang: it.harga_barang === undefined ? '' : String(it.harga_barang ?? ''),
+    };
+    setForm({ mode: 'edit', original: it, values, initial: values });
     setFormErr('');
   };
+  // Peringatan "belum disimpan": saat pindah menu / tutup tab, dan saat form ditutup (klik di luar / Batal)
+  const formDirty = Boolean(form) && JSON.stringify(form.values) !== JSON.stringify(form.initial);
+  useRegisterUnsaved(formDirty);
+  const closeForm = () => guardClose(formDirty && !saving, () => setForm(null));
+
   const setVal = (k, v) => setForm((f) => ({ ...f, values: { ...f.values, [k]: v } }));
   // Ganti kode awalan -> nomor berikutnya & kategori ikut menyesuaikan Detail kode itu (kategori masih bisa diganti)
   const changePrefix = (prefix) => setForm((f) => ({ ...f, values: { ...f.values, prefix, nomor: nextNumber(prefix), kategori: kode.find((k) => k.kode === prefix)?.detail || f.values.kategori } }));
@@ -361,9 +365,6 @@ export default function MasterGudangPage() {
           )}
         </div>
         <div className="head-actions">
-          <button type="button" className="btn btn-secondary" onClick={() => load()} disabled={loading}>
-            <RefreshCw size={15} className={loading ? 'spin' : ''} /> Muat ulang
-          </button>
           <button type="button" className="btn btn-secondary" onClick={exportExcel} disabled={exporting || loading}>
             {exporting ? <Loader2 size={15} className="spin" /> : <Download size={15} />} Export Excel
           </button>
@@ -484,7 +485,7 @@ export default function MasterGudangPage() {
       </div>
 
       {form && (
-        <div className="modal-backdrop" role="presentation" onMouseDown={() => !saving && setForm(null)}>
+        <div className="modal-backdrop" role="presentation" onMouseDown={() => !saving && closeForm()}>
           <form className="modal-card modal-wide" role="dialog" aria-modal="true" aria-labelledby="mg-title" onMouseDown={(e) => e.stopPropagation()} onSubmit={submitForm} noValidate>
             <div className="modal-title" id="mg-title">
               {form.mode === 'add' ? 'Tambah barang' : `Edit barang — ${form.original.kode_barang}`}
@@ -550,7 +551,7 @@ export default function MasterGudangPage() {
             </div>
 
             <div className="modal-actions" style={{ marginTop: 16 }}>
-              <button type="button" className="btn btn-secondary" onClick={() => setForm(null)} disabled={saving}>Batal</button>
+              <button type="button" className="btn btn-secondary" onClick={closeForm} disabled={saving}><X size={16} /> Batal</button>
               <button type="submit" className="btn btn-primary" disabled={saving}>
                 {saving ? <Loader2 size={16} className="spin" /> : <Save size={16} />} Simpan
               </button>

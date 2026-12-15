@@ -11,9 +11,13 @@ const userRoutes = require('./routes/userRoutes');
 const produksiRoutes = require('./routes/produksiRoutes');
 const dashboardRoutes = require('./routes/dashboardRoutes');
 const gudangRoutes = require('./routes/gudangRoutes');
+const importRoutes = require('./routes/importRoutes');
+const plyVeneerRoutes = require('./routes/plyVeneerRoutes');
+const logRoutes = require('./routes/logRoutes');
 const { ensurePeriodeCurrent } = require('./utils/stokPeriode');
 const {
   ensureAuditColumns, ensureUserColumns, ensureGudangTables, ensureTransaksiTables, ensurePeriodeTables, ensureAktivitasTable,
+  ensurePlyVeneerTables, ensureLogTables,
 } = require('./config/migrate');
 
 // Berhenti lebih awal kalau konfigurasi keamanan belum benar
@@ -77,6 +81,11 @@ app.use('/api/users', userRoutes);
 app.use('/api/dashboard', dashboardRoutes);
 // Inventory Spare Part (harus di atas produksiRoutes yang memasang authenticate untuk semua /api/*)
 app.use('/api/gudang', gudangRoutes);
+// Import Laporan Excel (body file mentah, punya parser sendiri) — juga harus di atas produksiRoutes
+app.use('/api/import', importRoutes);
+// Inventory Ply & Veneer (stok crate Plywood & Veneer) — juga di atas produksiRoutes
+app.use('/api/ply-veneer', plyVeneerRoutes);
+app.use('/api/log', logRoutes);
 app.use('/api', produksiRoutes);
 
 // 404 untuk route API yang tidak ada
@@ -137,6 +146,8 @@ ensureAuditColumns()
   .then(() => ensureTransaksiTables())
   .then(() => ensurePeriodeTables())
   .then(() => ensureAktivitasTable())
+  .then(() => ensurePlyVeneerTables())
+  .then(() => ensureLogTables())
   .then(() => ensurePeriodeCurrent())
   .then(() => {
     // Cek pergantian bulan tiap 15 menit: tanggal 1 -> Qty Awal Master Gudang = stok akhir bulan lalu

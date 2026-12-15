@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import {
-  PackagePlus, PackageMinus, Plus, Copy, Trash2, Save, Loader2, Shield, CheckCircle2, FileBarChart, FileText, X,
+  PackagePlus, PackageMinus, Plus, Copy, Trash2, Save, Loader2, Shield, CheckCircle2, FileText, X,
   AlertTriangle, History,
 } from 'lucide-react';
 import { apiJson, getSessionUser } from '../lib/api';
@@ -28,17 +28,17 @@ const CONFIG = {
   },
   keluar: {
     title: 'Transaksi Keluar',
-    desc: 'Catat pemakaian / pengeluaran barang dari gudang SPBP per departemen, area, dan shift.',
+    desc: 'Catat pemakaian / pengeluaran barang dari gudang SPBP per departemen dan shift. Area diisi per barang, karena satu No PB bisa dipakai di beberapa area.',
     icon: PackageMinus,
     docLabel: 'Permintaan Barang',
     endpoint: '/api/gudang/keluar',
-    header: () => ({ tanggal: toYmd(new Date()), no_pb: '', departemen: '', area: '', shift: '' }),
+    header: () => ({ tanggal: toYmd(new Date()), no_pb: '', departemen: '', shift: '' }),
     carry: ['tanggal', 'shift'],
   },
 };
 
 let seq = 0;
-const newLine = () => ({ id: ++seq, kode_barang: '', nama_barang: '', qty: '', catatan: '', harga_satuan: '', total_harga: '', last: '' });
+const newLine = () => ({ id: ++seq, kode_barang: '', nama_barang: '', qty: '', area: '', catatan: '', harga_satuan: '', total_harga: '', last: '' });
 const toNum = (v) => Number(String(v).replace(',', '.'));
 const round = (n, d) => Math.round(n * 10 ** d) / 10 ** d;
 const newDoc = (cfg, prev) => {
@@ -51,14 +51,14 @@ const newDoc = (cfg, prev) => {
 // saat pindah menu, refresh, atau browser tertutup. Dipulihkan saat halaman dibuka lagi.
 export const draftKeyFor = (kind, userId) => `ssmerp_draft_gudang_${kind}_u${userId || 'x'}_`;
 const DOC_NO = { masuk: 'no_sj', keluar: 'no_pb' };
-const HEADER_DATA = { masuk: ['no_sj', 'nama_supplier'], keluar: ['no_pb', 'departemen', 'area'] }; // tanpa isian yang terbawa
+const HEADER_DATA = { masuk: ['no_sj', 'nama_supplier'], keluar: ['no_pb', 'departemen'] }; // tanpa isian yang terbawa
 const lineBlank = (l) => !String(l.kode_barang).trim() && !String(l.nama_barang).trim() && !String(l.qty).trim();
 // Ringkasan isian bermakna (dipakai juga untuk tanda kuning di menu samping)
 function draftContent(kind, docs) {
   const out = [];
   docs.forEach((d) => {
     HEADER_DATA[kind].forEach((k) => { if (String(d.header[k] || '').trim()) out.push(`H:${k}:${d.header[k]}`); });
-    d.lines.forEach((l) => { if (!lineBlank(l)) out.push(`L:${l.kode_barang}|${l.nama_barang}|${l.qty}`); });
+    d.lines.forEach((l) => { if (!lineBlank(l)) out.push(`L:${l.kode_barang}|${l.nama_barang}|${l.qty}|${l.area || ''}`); });
   });
   return out;
 }
@@ -90,7 +90,11 @@ export default function TransaksiInputPage({ kind }) {
     if (!restored) return [newDoc(cfg)];
     // id baru harus lebih besar dari id di draft
     restored.docs.forEach((d) => { seq = Math.max(seq, d.id, ...d.lines.map((l) => l.id)); });
-    return restored.docs;
+    // draft lama: Area ada di data umum -> pindahkan ke tiap barang
+    return restored.docs.map((d) => {
+      const { area: oldArea, ...header } = d.header;
+      return { ...d, header, lines: d.lines.map((l) => ({ ...l, area: l.area ?? (oldArea || '') })) };
+    });
   });
   const [showRestored, setShowRestored] = useState(!!restored);
   const [saving, setSaving] = useState(false);
@@ -263,7 +267,7 @@ export default function TransaksiInputPage({ kind }) {
         const q = Number(String(l.qty).replace(',', '.'));
         if (!Number.isFinite(q) || q <= 0) return fail('qty harus lebih dari 0.');
         const harga = !showHarga || !l.last ? {} : l.last === 't' ? { total_harga: l.total_harga } : { harga_satuan: l.harga_satuan };
-        payload.push({ ...d.header, kode_barang: item.kode_barang, qty: l.qty, ...(isMasuk ? { catatan: l.catatan } : {}), ...harga });
+        payload.push({ ...d.header, kode_barang: item.kode_barang, qty: l.qty, ...(isMasuk ? { catatan: l.catatan } : { area: l.area }), ...harga });
       }
     }
 
@@ -328,16 +332,15 @@ export default function TransaksiInputPage({ kind }) {
       <div className="welcome-section">
         <div>
           <h1>{cfg.title}</h1>
-          <p>{cfg.desc}{isMasuk && !showHarga ? " Harga diisi oleh Gudang Finance di Laporan Gudang." : ""}{showHarga ? " Harga satuan / total harga boleh diisi sekarang atau nanti di Laporan Gudang." : ""}</p>
+          <p>{cfg.desc}{isMasuk && !showHarga ? " Harga diisi oleh Gudang Finance di Laporan Gudang SPBP." : ""}{showHarga ? " Harga satuan / total harga boleh diisi sekarang atau nanti di Laporan Gudang SPBP." : ""}</p>
         </div>
         <div className="head-actions">
-          <Link to="/laporan-gudang" className="btn btn-secondary"><FileBarChart size={15} /> Laporan Gudang</Link>
         </div>
       </div>
 
       {done > 0 && (
         <div className="alert alert-success" role="status" style={{ marginBottom: 14 }}>
-          <CheckCircle2 size={16} /> <span>{done} baris tersimpan. Lihat, edit, atau export di <Link to="/laporan-gudang">Laporan Gudang</Link>.</span>
+          <CheckCircle2 size={16} /> <span>{done} baris tersimpan. Lihat, edit, atau export di <Link to="/laporan-gudang">Laporan Gudang SPBP</Link>.</span>
         </div>
       )}
       {showRestored && hasData && (
@@ -382,7 +385,6 @@ export default function TransaksiInputPage({ kind }) {
                       {lookup.departemen.map((x) => <option key={x} value={x}>{x}</option>)}
                     </select>
                   ))}
-                  {field('Area', <input className="input" list="gd-area" value={d.header.area} maxLength={80} onChange={(e) => setHeader(d.id, 'area', e.target.value)} />)}
                   {field('Shift', (
                     <select className="input" value={d.header.shift} onChange={(e) => setHeader(d.id, 'shift', e.target.value)}>
                       <option value="">—</option><option value="A">A</option><option value="B">B</option><option value="NS">NS</option>
@@ -412,7 +414,7 @@ export default function TransaksiInputPage({ kind }) {
 
             <div className={`gd-lines ${isMasuk ? 'masuk' : 'keluar'} ${showHarga ? 'harga' : ''}`}>
               <div className="gd-lines-head">
-                <span>#</span><span>Kode Barang</span><span>Nama Barang</span><span>Satuan</span><span>Qty</span>{showHarga && <><span>Harga Satuan</span><span>Total Harga</span></>}{isMasuk && <span>Catatan</span>}<span />
+                <span>#</span><span>Kode Barang</span><span>Nama Barang</span><span>Satuan</span><span>Qty</span>{!isMasuk && <span>Area</span>}{showHarga && <><span>Harga Satuan</span><span>Total Harga</span></>}{isMasuk && <span>Catatan</span>}<span />
               </div>
               {d.lines.map((l, li) => {
                 const item = index.byKodeOf(l.kode_barang);
@@ -440,7 +442,12 @@ export default function TransaksiInputPage({ kind }) {
                     })()}
                     <input className="input" type="number" min="0" step="any" value={l.qty} placeholder="0" aria-label={`Qty ${li + 1}`}
                       onChange={(e) => setLine(d.id, l.id, { qty: e.target.value })}
-                      onKeyDown={(e) => { if (e.key === 'Enter' && li === d.lines.length - 1 && !isMasuk) { e.preventDefault(); addLine(d.id); } }} />
+                      onKeyDown={(e) => { if (e.key === 'Enter' && li === d.lines.length - 1 && !isMasuk) { e.preventDefault(); document.querySelector(`[data-area="${l.id}"]`)?.focus(); } }} />
+                    {!isMasuk && (
+                      <input className="input" data-area={l.id} list="gd-area" value={l.area} maxLength={80} placeholder="Area" aria-label={`Area ${li + 1}`}
+                        onChange={(e) => setLine(d.id, l.id, { area: e.target.value })}
+                        onKeyDown={(e) => { if (e.key === 'Enter' && li === d.lines.length - 1) { e.preventDefault(); addLine(d.id); } }} />
+                    )}
                     {showHarga && (
                       <>
                         <span className="rp-field">

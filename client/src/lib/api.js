@@ -19,6 +19,7 @@ export async function apiJson(path, { method = 'GET', body } = {}) {
     const err = new Error(data.message || `Permintaan gagal (kode ${res.status}).`);
     err.status = res.status;
     err.field = data.field;
+    err.data = data; // isi lengkap jawaban server (mis. daftar nomor crate dobel)
     throw err;
   }
   return data;

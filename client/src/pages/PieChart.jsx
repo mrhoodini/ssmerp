@@ -28,7 +28,7 @@ export default function PieChart({
 }) {
   const total = data.reduce((s, d) => s + (d.value > 0 ? d.value : 0), 0);
   if (!(total > 0)) {
-    return <div style={{ fontSize: 12, color: '#6b7280' }}>Belum ada data untuk diagram.</div>;
+    return <div style={{ fontSize: 12, color: 'var(--tx-mute, #6b7280)' }}>Belum ada data untuk diagram.</div>;
   }
 
   const cx = size / 2;
@@ -60,7 +60,7 @@ export default function PieChart({
           </circle>
         ) : (
           slices.map((s) => (
-            <path key={s.key} d={slicePath(cx, cy, r, s.a0, s.a1)} fill={s.color} stroke="#fff" strokeWidth="1.5">
+            <path key={s.key} d={slicePath(cx, cy, r, s.a0, s.a1)} fill={s.color} stroke="var(--surface, #fff)" strokeWidth="1.5">
               <title>{`${s.label}: ${nf(s.frac * 100, 2)}% (${nf(s.value, decimals)} ${unit})`}</title>
             </path>
           ))
@@ -89,7 +89,7 @@ export default function PieChart({
       <div style={{ flex: '1 1 220px', minWidth: 200 }}>
         <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 12 }}>
           <thead>
-            <tr style={{ background: '#f3f4f6' }}>
+            <tr style={{ background: 'var(--bg-mute, #f3f4f6)' }}>
               <th style={{ padding: '6px 8px', textAlign: 'left' }}>{labelHeader}</th>
               {showPcs && <th style={{ padding: '6px 8px', textAlign: 'right' }}>{pcsUnit}</th>}
               <th style={{ padding: '6px 8px', textAlign: 'right' }}>{unit}</th>
@@ -98,7 +98,7 @@ export default function PieChart({
           </thead>
           <tbody>
             {data.map((d) => (
-              <tr key={d.key} style={{ borderBottom: '1px solid #f3f4f6' }}>
+              <tr key={d.key} style={{ borderBottom: '1px solid var(--bd-soft, #f3f4f6)' }}>
                 <td style={{ padding: '5px 8px' }}>
                   <span
                     style={{
@@ -122,7 +122,7 @@ export default function PieChart({
                 </td>
               </tr>
             ))}
-            <tr style={{ background: '#f9fafb', fontWeight: 700 }}>
+            <tr style={{ background: 'var(--bg-soft, #f9fafb)', fontWeight: 700 }}>
               <td style={{ padding: '6px 8px' }}>{totalLabel}</td>
               {showPcs && (
                 <td style={{ padding: '6px 8px', textAlign: 'right' }}>

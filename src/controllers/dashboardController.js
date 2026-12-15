@@ -300,6 +300,25 @@ const getDashboard = async (req, res) => {
     let from = String(req.query.from || '').trim();
     let to = String(req.query.to || '').trim();
 
+    // Mode "Terakhir update": tanggal terbaru yang LENGKAP (Produksi Shift A + Shift B + Stok WIP semuanya sudah terisi).
+    // Hari terbaru yang baru sebagian (hanya WIP / hanya satu shift) dilewati sampai lengkap.
+    let latestDate = null;
+    const latestMode = String(req.query.latest || '') === '1';
+    if (latestMode) {
+      const lr = await pool.query(
+        `SELECT p.tanggal::text AS tanggal
+         FROM produksi_harian p
+         WHERE p.shift IN ('SHIFT A', 'SHIFT B')
+           AND EXISTS (SELECT 1 FROM wip_harian w WHERE w.tanggal = p.tanggal)
+         GROUP BY p.tanggal
+         HAVING COUNT(DISTINCT p.shift) = 2
+         ORDER BY p.tanggal DESC
+         LIMIT 1`
+      );
+      latestDate = lr.rows[0]?.tanggal || null;
+      from = latestDate || toYmd(today); to = from; // belum ada hari lengkap -> kosong, bukan bulan ini
+    }
+
     if (!from) from = toYmd(new Date(today.getFullYear(), today.getMonth(), 1));
     if (!to) to = toYmd(today);
     if (!DATE_RE.test(from) || !DATE_RE.test(to)) {
@@ -370,8 +389,10 @@ const getDashboard = async (req, res) => {
     const wipRes = await pool.query(
       `SELECT tanggal::text AS tanggal, summary_data
        FROM wip_harian
+       WHERE ($1::date IS NULL OR tanggal = $1::date)
        ORDER BY tanggal DESC, id DESC
-       LIMIT 1`
+       LIMIT 1`,
+      [latestDate]
     );
     let wip = null;
     if (wipRes.rows.length > 0) {
@@ -421,6 +442,7 @@ const getDashboard = async (req, res) => {
       wip,
       stokPlywood,
       todayStatus,
+      latest: latestMode ? { tanggal: latestDate } : null,
     });
   } catch (error) {
     console.error('Error fetching dashboard:', error);

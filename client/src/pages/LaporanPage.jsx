@@ -1,7 +1,6 @@
 import { useEffect, useMemo, useState, useRef } from 'react';
 import { useNavigate, useLocation } from 'react-router-dom';
 import {
-  RefreshCw,
   FileBarChart,
   Pencil,
   Trash2,
@@ -23,6 +22,7 @@ import { RekapBulanan, RekapTahunan } from './RekapPeriode';
 // Untuk menampilkan lagi cukup ubah menjadi true (kode & API rekap tidak dihapus).
 const SHOW_REKAP = false;
 import ExportButtons from './ExportButtons';
+import PeriodFilter, { usePeriod } from '../components/PeriodFilter';
 import DetailExportButton from './DetailExportButton';
 import { fbRendemen } from '../lib/fbRendemen';
 
@@ -59,28 +59,6 @@ function toYmd(d) {
   return `${y}-${m}-${day}`;
 }
 
-function addDays(d, n) {
-  const x = new Date(d);
-  x.setDate(x.getDate() + n);
-  return x;
-}
-
-function getPresets() {
-  const today = new Date();
-  const firstThis = new Date(today.getFullYear(), today.getMonth(), 1);
-  const lastThis = new Date(today.getFullYear(), today.getMonth() + 1, 0);
-  const firstPrev = new Date(today.getFullYear(), today.getMonth() - 1, 1);
-  const lastPrev = new Date(today.getFullYear(), today.getMonth(), 0);
-  return [
-    { id: 'today', label: 'Hari ini', from: toYmd(today), to: toYmd(today) },
-    { id: 'yesterday', label: 'Kemarin', from: toYmd(addDays(today, -1)), to: toYmd(addDays(today, -1)) },
-    { id: 'week', label: 'Minggu ini (Sen–Min)', from: toYmd(addDays(today, -((today.getDay() + 6) % 7))), to: toYmd(addDays(today, 6 - ((today.getDay() + 6) % 7))) },
-    { id: '7d', label: '7 hari terakhir', from: toYmd(addDays(today, -6)), to: toYmd(today) },
-    { id: 'month', label: 'Bulan ini', from: toYmd(firstThis), to: toYmd(lastThis) },
-    { id: 'prev', label: 'Bulan lalu', from: toYmd(firstPrev), to: toYmd(lastPrev) },
-  ];
-}
-
 function fmtTanggalPanjang(ymd) {
   if (!ymd) return '';
   const [y, m, d] = ymd.split('-').map(Number);
@@ -111,19 +89,19 @@ const sectionTitleStyle = {
   fontWeight: '700',
   marginBottom: '12px',
   paddingBottom: '8px',
-  borderBottom: '1px solid #edf1ee',
-  color: '#11251b',
+  borderBottom: '1px solid var(--bd-soft, #edf1ee)',
+  color: 'var(--tx-ink, #11251b)',
 };
 
 const fieldStyle = {
   width: '100%',
   padding: '8px 10px',
-  border: '1px solid #d3dcd6',
+  border: '1px solid var(--bd-strong, #d3dcd6)',
   borderRadius: '8px',
   fontSize: '13px',
-  background: 'white',
+  background: 'var(--surface, white)',
 };
-const fieldLabel = { display: 'block', fontSize: '12px', fontWeight: '600', marginBottom: '4px', color: '#374151' };
+const fieldLabel = { display: 'block', fontSize: '12px', fontWeight: '600', marginBottom: '4px', color: 'var(--tx-2, #374151)' };
 
 const btnBase = {
   display: 'inline-flex',
@@ -135,9 +113,9 @@ const btnBase = {
   fontSize: '12px',
   whiteSpace: 'nowrap',
 };
-const btnDetail = { ...btnBase, border: '1px solid #b7e0c6', background: '#ecf7f0', color: '#178a43', fontWeight: '600' };
-const btnEdit = { ...btnBase, border: '1px solid #d1d5db', background: 'white' };
-const btnDelete = { ...btnBase, border: '1px solid #fecaca', background: '#fef2f2', color: '#b91c1c', fontWeight: '600' };
+const btnDetail = { ...btnBase, border: '1px solid var(--bd-brand, #b7e0c6)', background: 'var(--brand-50, #ecf7f0)', color: 'var(--tx-brand, #178a43)', fontWeight: '600' };
+const btnEdit = { ...btnBase, border: '1px solid var(--bd-strong, #d1d5db)', background: 'var(--surface, white)' };
+const btnDelete = { ...btnBase, border: '1px solid var(--bd-red, #fecaca)', background: 'var(--bg-red-soft, #fef2f2)', color: 'var(--tx-red, #b91c1c)', fontWeight: '600' };
 
 const thStyle = {
   padding: '10px 8px',
@@ -145,7 +123,7 @@ const thStyle = {
   fontWeight: '700',
   textTransform: 'uppercase',
   letterSpacing: '0.4px',
-  color: '#6b7280',
+  color: 'var(--tx-mute, #6b7280)',
   textAlign: 'left',
   whiteSpace: 'nowrap',
 };
@@ -178,8 +156,8 @@ function VersionBadge({ row }) {
         borderRadius: '999px',
         fontSize: '10.5px',
         fontWeight: '700',
-        background: latest ? '#dcfce7' : '#e5e7eb',
-        color: latest ? '#166534' : '#4b5563',
+        background: latest ? 'var(--bg-green, #dcfce7)' : 'var(--bg-track, #e5e7eb)',
+        color: latest ? 'var(--tx-green, #166534)' : 'var(--tx-2, #4b5563)',
         verticalAlign: 'middle',
         whiteSpace: 'nowrap',
       }}
@@ -203,7 +181,7 @@ function AuditCell({ row }) {
   const creator = row.createdBy;
   const editor = row.updatedBy;
   if (!creator && !editor) {
-    return <span style={{ color: '#9ca3af', fontSize: '12px' }}>tidak tercatat</span>;
+    return <span style={{ color: 'var(--tx-faint, #9ca3af)', fontSize: '12px' }}>tidak tercatat</span>;
   }
   const edited = isEdited(row.createdAt, row.updatedAt) && editor;
   return (
@@ -212,7 +190,7 @@ function AuditCell({ row }) {
       {edited && (
         <div
           title={`Diubah oleh ${editor} pada ${fmtWaktu(row.updatedAt)}`}
-          style={{ fontSize: '11px', color: '#92400e' }}
+          style={{ fontSize: '11px', color: 'var(--tx-amber, #92400e)' }}
         >
           diubah: {editor}
         </div>
@@ -231,8 +209,8 @@ function ShiftTag({ shift }) {
         borderRadius: '6px',
         fontSize: '12px',
         fontWeight: '700',
-        background: isA ? '#d6efe0' : '#fef3c7',
-        color: isA ? '#14532d' : '#92400e',
+        background: isA ? 'var(--bg-brand, #d6efe0)' : 'var(--bg-amber, #fef3c7)',
+        color: isA ? 'var(--tx-brand-ink, #14532d)' : 'var(--tx-amber, #92400e)',
       }}
     >
       {shift}
@@ -267,16 +245,11 @@ export default function LaporanPage() {
     [currentUser?.token]
   );
 
-  const presets = useMemo(() => getPresets(), []);
-
+  // Filter periode standar (sama dengan Laporan Gudang SPBP)
+  const period = usePeriod(savedInfo?.tanggal || null);
+  const { setMode: setPeriodMode, setMonthVal, setYearVal, setDateFrom, setDateTo, rangeFrom, rangeTo } = period;
   // Default selalu "Produksi + Stok WIP" (gabungan); operator bisa pindah ke Produksi saja / WIP saja.
   const [reportType, setReportType] = useState('gabungan'); // gabungan | produksi | wip | bulanan | tahunan
-  const [dateFrom, setDateFrom] = useState(() => savedInfo?.tanggal || toYmd(new Date()));
-  const [dateTo, setDateTo] = useState(() => savedInfo?.tanggal || toYmd(new Date()));
-  // Mode periode: harian | custom (mingguan / bebas) | bulanan | tahunan
-  const [periodMode, setPeriodMode] = useState('harian');
-  const [monthVal, setMonthVal] = useState(() => (savedInfo?.tanggal || toYmd(new Date())).slice(0, 7));
-  const [yearVal, setYearVal] = useState(() => Number((savedInfo?.tanggal || toYmd(new Date())).slice(0, 4)));
   const [showOld, setShowOld] = useState(true);
 
   const [recordsP, setRecordsP] = useState([]);
@@ -290,37 +263,6 @@ export default function LaporanPage() {
   const [detail, setDetail] = useState(null);
   const [detailLoading, setDetailLoading] = useState(false);
   const [detailError, setDetailError] = useState('');
-
-  // Rentang efektif (kalau terbalik, otomatis ditukar)
-  const rangeFrom = dateFrom && dateTo && dateFrom > dateTo ? dateTo : dateFrom;
-  const rangeTo = dateFrom && dateTo && dateFrom > dateTo ? dateFrom : dateTo;
-
-  // ---- Periode: bulanan & tahunan "terkunci" (tanggal awal-akhir dihitung otomatis)
-  const applyMonth = (v) => {
-    setMonthVal(v);
-    if (!/^\d{4}-\d{2}$/.test(v)) return;
-    const [y, m] = v.split('-').map(Number);
-    setDateFrom(`${v}-01`);
-    setDateTo(`${v}-${String(new Date(y, m, 0).getDate()).padStart(2, '0')}`);
-  };
-  const applyYear = (y) => {
-    setYearVal(y);
-    if (!Number.isInteger(y) || y < 2000 || y > 2100) return;
-    setDateFrom(`${y}-01-01`);
-    setDateTo(`${y}-12-31`);
-  };
-  const changeMode = (mode) => {
-    setPeriodMode(mode);
-    const base = rangeFrom || toYmd(new Date());
-    if (mode === 'harian') {
-      setDateFrom(base);
-      setDateTo(base);
-    } else if (mode === 'bulanan') {
-      applyMonth(base.slice(0, 7));
-    } else if (mode === 'tahunan') {
-      applyYear(Number(base.slice(0, 4)));
-    }
-  };
 
   const fetchType = async (type) => {
     // Tanpa filter shift: semua shift (produksi) / data per hari (WIP) ikut sesuai rentang tanggal
@@ -598,7 +540,6 @@ export default function LaporanPage() {
       ? fmtTanggalPanjang(rangeFrom)
       : `${fmtTanggalPanjang(rangeFrom)} — ${fmtTanggalPanjang(rangeTo)}`;
 
-  const activePreset = presets.find((p) => p.from === rangeFrom && p.to === rangeTo)?.id;
 
   const scrollContainerStyle = {
     maxHeight: 'calc(100vh - var(--page-chrome, 145px))',
@@ -610,10 +551,10 @@ export default function LaporanPage() {
   const rowHover = (r) => ({
     className: 'lap-row',
     style: {
-      borderBottom: '1px solid #f3f4f6',
+      borderBottom: '1px solid var(--bd-soft, #f3f4f6)',
       cursor: 'pointer',
       opacity: r.isLatest === false ? 0.62 : 1,
-      background: r.isLatest === false ? '#f9fafb' : undefined,
+      background: r.isLatest === false ? 'var(--bg-soft, #f9fafb)' : undefined,
     },
     ...(r.isLatest === false ? { 'data-old': '1' } : {}),
   });
@@ -668,9 +609,9 @@ export default function LaporanPage() {
   return (
     <div style={scrollContainerStyle}>
       <style>{`
-        .lap-row:hover { background: #f3faf6 !important; }
+        .lap-row:hover { background: var(--bg-soft, #f3faf6) !important; }
         .lap-chip { transition: background .12s, border-color .12s; }
-        .lap-chip:hover { border-color: #86cfa0; }
+        .lap-chip:hover { border-color: var(--bd-brand, #86cfa0); }
       `}</style>
 
       <div className="welcome-section">
@@ -681,16 +622,6 @@ export default function LaporanPage() {
             rentang tanggal — semua shift di tanggal itu ikut ditampilkan. Klik baris untuk melihat detail lengkap.
           </p>
         </div>
-        <button
-          type="button"
-          onClick={loadLaporan}
-          disabled={loading}
-          className="primary-button"
-          style={{ display: 'inline-flex', alignItems: 'center', gap: '6px' }}
-        >
-          <RefreshCw size={15} />
-          {loading ? 'Memuat...' : 'Refresh Data'}
-        </button>
       </div>
 
       {statusMsg && (
@@ -703,8 +634,8 @@ export default function LaporanPage() {
             borderRadius: '8px',
             marginBottom: '18px',
             fontSize: '13px',
-            background: statusMsg.type === 'success' ? '#dcfce7' : '#fee2e2',
-            color: statusMsg.type === 'success' ? '#166534' : '#b91c1c',
+            background: statusMsg.type === 'success' ? 'var(--bg-green, #dcfce7)' : 'var(--bg-red, #fee2e2)',
+            color: statusMsg.type === 'success' ? 'var(--tx-green, #166534)' : 'var(--tx-red, #b91c1c)',
           }}
         >
           {statusMsg.type === 'success' ? <CheckCircle2 size={17} /> : <AlertCircle size={17} />}
@@ -720,36 +651,37 @@ export default function LaporanPage() {
         </div>
       )}
 
-      {/* Jenis laporan */}
-      <div className="content-card" style={{ marginBottom: '18px', padding: '12px 14px' }}>
-        <div style={{ display: 'flex', gap: '6px', flexWrap: 'wrap', marginBottom: 0 }}>
-          {typeTabs.map((t) => {
-            const on = reportType === t.id;
-            return (
-              <button
-                key={t.id}
-                type="button"
-                onClick={() => setReportType(t.id)}
-                style={{
-                  display: 'inline-flex',
-                  alignItems: 'center',
-                  gap: '6px',
-                  padding: '8px 14px',
-                  borderRadius: '8px',
-                  fontSize: '13px',
-                  fontWeight: '600',
-                  border: `1px solid ${on ? '#178a43' : '#d1d5db'}`,
-                  background: on ? '#178a43' : 'white',
-                  color: on ? 'white' : '#374151',
-                }}
-              >
-                {t.icon}
-                {t.label}
+      {/* Jenis laporan + periode + export: satu kartu, sama dengan Laporan Gudang SPBP */}
+      <div className="content-card gd-filter">
+        <div className="gd-filter-top">
+          <div className="gd-seg" role="tablist" aria-label="Jenis laporan">
+            {typeTabs.map((t) => (
+              <button key={t.id} type="button" role="tab" aria-selected={reportType === t.id} className={reportType === t.id ? 'on' : ''} onClick={() => setReportType(t.id)}>
+                {t.icon} {t.label}
               </button>
-            );
-          })}
+            ))}
+          </div>
+          {!isRekap && (
+            <div className="gd-export-group">
+              <DetailExportButton
+                disabled={!rangeFrom || !rangeTo}
+                params={{
+                  from: rangeFrom || '',
+                  to: rangeTo || '',
+                  shift: 'ALL',
+                  scope: reportType === 'produksi' ? 'produksi' : reportType === 'wip' ? 'wip' : 'semua',
+                }}
+              />
+            </div>
+          )}
         </div>
-
+        {!isRekap && <PeriodFilter period={period} />}
+        {!isRekap && reportType !== 'gabungan' && (
+          <label className="pv-period-note" style={{ cursor: 'pointer' }}>
+            <input type="checkbox" checked={showOld} onChange={(e) => setShowOld(e.target.checked)} />
+            Tampilkan versi lama{oldTotal > 0 ? ` (${oldTotal})` : ''}
+          </label>
+        )}
       </div>
 
       {isRekap && reportType === 'bulanan' && <RekapBulanan />}
@@ -757,177 +689,6 @@ export default function LaporanPage() {
 
       {!isRekap && (
         <>
-      {/* Filter */}
-      <div className="content-card" style={{ marginBottom: '18px' }}>
-        <div style={sectionTitleStyle}>
-          <Calendar size={16} />
-          Filter Laporan
-        </div>
-
-        {/* Mode periode */}
-        <div style={{ display: 'flex', gap: '6px', flexWrap: 'wrap', marginBottom: '12px' }}>
-          {[
-            ['harian', 'Harian'],
-            ['custom', 'Mingguan / Custom'],
-            ['bulanan', 'Bulanan'],
-            ['tahunan', 'Tahunan'],
-          ].map(([id, label]) => {
-            const on = periodMode === id;
-            return (
-              <button
-                key={id}
-                type="button"
-                className="lap-chip"
-                onClick={() => changeMode(id)}
-                style={{
-                  padding: '7px 14px',
-                  borderRadius: '8px',
-                  fontSize: '13px',
-                  fontWeight: '700',
-                  border: `1px solid ${on ? '#11251b' : '#d1d5db'}`,
-                  background: on ? '#11251b' : 'white',
-                  color: on ? 'white' : '#374151',
-                }}
-              >
-                {label}
-              </button>
-            );
-          })}
-        </div>
-
-        {/* Pintasan tanggal (harian & custom) */}
-        {(periodMode === 'harian' || periodMode === 'custom') && (
-          <div style={{ display: 'flex', gap: '6px', flexWrap: 'wrap', marginBottom: '12px' }}>
-            {presets
-              .filter((p) => (periodMode === 'harian' ? ['today', 'yesterday'].includes(p.id) : !['today', 'yesterday'].includes(p.id)))
-              .map((p) => {
-                const on = activePreset === p.id;
-                return (
-                  <button
-                    key={p.id}
-                    type="button"
-                    className="lap-chip"
-                    onClick={() => {
-                      setDateFrom(p.from);
-                      setDateTo(p.to);
-                    }}
-                    style={{
-                      padding: '5px 11px',
-                      borderRadius: '999px',
-                      fontSize: '12px',
-                      fontWeight: '600',
-                      border: `1px solid ${on ? '#178a43' : '#d1d5db'}`,
-                      background: on ? '#dff3e6' : 'white',
-                      color: on ? '#12703a' : '#4b5563',
-                    }}
-                  >
-                    {p.label}
-                  </button>
-                );
-              })}
-          </div>
-        )}
-
-        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(min(170px, 100%), 180px))', gap: '12px' }}>
-          {periodMode === 'harian' && (
-            <div>
-              <label style={fieldLabel}>Tanggal</label>
-              <input
-                type="date"
-                value={dateFrom}
-                onChange={(e) => {
-                  setDateFrom(e.target.value);
-                  setDateTo(e.target.value);
-                }}
-                style={fieldStyle}
-              />
-            </div>
-          )}
-          {periodMode === 'custom' && (
-            <>
-              <div>
-                <label style={fieldLabel}>Dari Tanggal</label>
-                <input type="date" value={dateFrom} onChange={(e) => setDateFrom(e.target.value)} style={fieldStyle} />
-              </div>
-              <div>
-                <label style={fieldLabel}>Sampai Tanggal</label>
-                <input type="date" value={dateTo} onChange={(e) => setDateTo(e.target.value)} style={fieldStyle} />
-              </div>
-            </>
-          )}
-          {periodMode === 'bulanan' && (
-            <div>
-              <label style={fieldLabel}>Bulan</label>
-              <input type="month" value={monthVal} onChange={(e) => applyMonth(e.target.value)} style={fieldStyle} />
-            </div>
-          )}
-          {periodMode === 'tahunan' && (
-            <div>
-              <label style={fieldLabel}>Tahun</label>
-              <input
-                type="number"
-                min="2000"
-                max="2100"
-                value={yearVal}
-                onChange={(e) => applyYear(Number(e.target.value))}
-                style={fieldStyle}
-              />
-            </div>
-          )}
-        </div>
-
-        <div
-          style={{
-            display: 'flex',
-            justifyContent: 'space-between',
-            alignItems: 'center',
-            flexWrap: 'wrap',
-            gap: '10px',
-            marginTop: '12px',
-            fontSize: '12.5px',
-            color: '#6b7280',
-          }}
-        >
-          <span>
-            Menampilkan: <strong style={{ color: '#11251b' }}>{rangeLabel}</strong>
-          </span>
-          {reportType !== 'gabungan' && (
-            <label style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', cursor: 'pointer' }}>
-              <input type="checkbox" checked={showOld} onChange={(e) => setShowOld(e.target.checked)} />
-              Tampilkan versi lama{oldTotal > 0 ? ` (${oldTotal})` : ''}
-            </label>
-          )}
-        </div>
-
-        {/* Export Excel DETAIL — mengikuti periode yang dipilih di atas (semua shift) */}
-        <div
-          style={{
-            display: 'flex',
-            alignItems: 'center',
-            flexWrap: 'wrap',
-            gap: '10px',
-            marginTop: '12px',
-            paddingTop: '12px',
-            borderTop: '1px dashed #d1d5db',
-          }}
-        >
-          <DetailExportButton
-            disabled={!rangeFrom || !rangeTo}
-            params={{
-              from: rangeFrom || '',
-              to: rangeTo || '',
-              shift: 'ALL',
-              scope: reportType === 'produksi' ? 'produksi' : reportType === 'wip' ? 'wip' : 'semua',
-            }}
-          />
-          <span style={{ fontSize: '12px', color: '#6b7280', flex: 1, minWidth: '220px' }}>
-            Excel berisi isi Detail
-            {reportType === 'produksi' ? ' Produksi' : reportType === 'wip' ? ' Stok WIP' : ' Produksi + Stok WIP'}
-            {' '}untuk periode di atas (maks. 1 tahun). Produksi per tanggal &amp; shift, Stok WIP per tanggal.
-          </span>
-        </div>
-      </div>
-
       {oldTotal > 0 && reportType !== 'gabungan' && (
         <div
           style={{
@@ -938,9 +699,9 @@ export default function LaporanPage() {
             borderRadius: '8px',
             marginBottom: '18px',
             fontSize: '12.5px',
-            background: '#fffbeb',
-            border: '1px solid #fde68a',
-            color: '#92400e',
+            background: 'var(--bg-amber-soft, #fffbeb)',
+            border: '1px solid var(--bd-amber, #fde68a)',
+            color: 'var(--tx-amber, #92400e)',
           }}
         >
           <AlertCircle size={16} />
@@ -1072,7 +833,7 @@ export default function LaporanPage() {
             {reportType === 'produksi' && (
               <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: '13px' }}>
                 <thead>
-                  <tr style={{ borderBottom: '1px solid #e5e7eb', background: '#f9fafb' }}>
+                  <tr style={{ borderBottom: '1px solid var(--bd, #e5e7eb)', background: 'var(--bg-soft, #f9fafb)' }}>
                     <th style={thStyle}>Tanggal</th>
                     <th style={thStyle}>Shift</th>
                     <th style={thNum}>Input Rotary (M³)</th>
@@ -1104,7 +865,7 @@ export default function LaporanPage() {
               <div style={{ display: 'none' }}>
               <table ref={listTableRef} style={{ width: '100%', borderCollapse: 'collapse', fontSize: '13px' }}>
                 <thead>
-                  <tr style={{ borderBottom: '1px solid #e5e7eb', background: '#f9fafb' }}>
+                  <tr style={{ borderBottom: '1px solid var(--bd, #e5e7eb)', background: 'var(--bg-soft, #f9fafb)' }}>
                     <th style={thStyle}>Tanggal</th>
                     <th style={thStyle}>Shift</th>
                     <th style={thNum}>Input Rotary (M³)</th>
@@ -1151,7 +912,7 @@ export default function LaporanPage() {
             {reportType === 'wip' && (
               <table ref={listTableRef} style={{ width: '100%', borderCollapse: 'collapse', fontSize: '13px' }}>
                 <thead>
-                  <tr style={{ borderBottom: '1px solid #e5e7eb', background: '#f9fafb' }}>
+                  <tr style={{ borderBottom: '1px solid var(--bd, #e5e7eb)', background: 'var(--bg-soft, #f9fafb)' }}>
                     <th style={thStyle}>Tanggal</th>
                     <th style={thNum}>WIP F/B (M³)</th>
                     <th style={thNum}>WIP Core (M³)</th>
@@ -1183,7 +944,7 @@ export default function LaporanPage() {
             {reportType === 'gabungan' && (
               <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: '13px' }}>
                 <thead>
-                  <tr style={{ borderBottom: '1px solid #e5e7eb', background: '#f9fafb' }}>
+                  <tr style={{ borderBottom: '1px solid var(--bd, #e5e7eb)', background: 'var(--bg-soft, #f9fafb)' }}>
                     <th style={thStyle}>Tanggal</th>
                     <th style={thStyle}>Shift Produksi</th>
                     <th style={thNum}>Rotary (M³)</th>
@@ -1198,7 +959,7 @@ export default function LaporanPage() {
                 </thead>
                 <tbody>
                   {combinedRows.map((row) => (
-                    <tr key={row.key} className="lap-row" style={{ borderBottom: '1px solid #f3f4f6' }}>
+                    <tr key={row.key} className="lap-row" style={{ borderBottom: '1px solid var(--bd-soft, #f3f4f6)' }}>
                       <td style={tdStyle}>{row.tanggal}</td>
                       <td style={tdStyle}>
                         {row.ps.length > 0 ? (
@@ -1208,7 +969,7 @@ export default function LaporanPage() {
                             ))}
                           </div>
                         ) : (
-                          <span style={{ color: '#9ca3af', fontSize: '12px' }}>-</span>
+                          <span style={{ color: 'var(--tx-faint, #9ca3af)', fontSize: '12px' }}>-</span>
                         )}
                       </td>
                       {row.ps.length > 0 ? (
@@ -1218,7 +979,7 @@ export default function LaporanPage() {
                           <td style={{ ...tdNum, fontWeight: '700' }}>{fmtNum(sumOf(row.ps, 'totalStbjM3'), 3)}</td>
                         </>
                       ) : (
-                        <td colSpan={3} style={{ ...tdStyle, textAlign: 'center', color: '#9ca3af', fontSize: '12px' }}>
+                        <td colSpan={3} style={{ ...tdStyle, textAlign: 'center', color: 'var(--tx-faint, #9ca3af)', fontSize: '12px' }}>
                           belum ada data produksi
                         </td>
                       )}
@@ -1230,7 +991,7 @@ export default function LaporanPage() {
                           <td style={{ ...tdNum, fontWeight: '700' }}>{fmtNum(row.w.totalM3, 3)}</td>
                         </>
                       ) : (
-                        <td colSpan={4} style={{ ...tdStyle, textAlign: 'center', color: '#9ca3af', fontSize: '12px' }}>
+                        <td colSpan={4} style={{ ...tdStyle, textAlign: 'center', color: 'var(--tx-faint, #9ca3af)', fontSize: '12px' }}>
                           belum ada data stok WIP
                         </td>
                       )}
@@ -1265,7 +1026,7 @@ export default function LaporanPage() {
         )}
 
         {reportType === 'gabungan' && (oldCountP > 0 || oldCountW > 0) && (
-          <p style={{ marginTop: '12px', fontSize: '12px', color: '#6b7280' }}>
+          <p style={{ marginTop: '12px', fontSize: '12px', color: 'var(--tx-mute, #6b7280)' }}>
             Tampilan gabungan memakai versi terbaru (produksi per shift, WIP per hari). Ada {oldCountP} versi lama produksi dan {oldCountW}{' '}
             versi lama WIP — buka tab Laporan Produksi / Stok WIP untuk melihat atau menghapusnya.
           </p>
@@ -1282,7 +1043,7 @@ export default function LaporanPage() {
           style={{
             position: 'fixed',
             inset: 0,
-            background: 'rgba(17,24,39,0.55)',
+            background: 'var(--backdrop, rgba(17,24,39,0.55))',
             zIndex: 1000,
             display: 'flex',
             alignItems: 'center',
@@ -1293,7 +1054,7 @@ export default function LaporanPage() {
           <div
             onClick={(e) => e.stopPropagation()}
             style={{
-              background: 'white',
+              background: 'var(--surface, white)',
               borderRadius: '12px',
               width: 'min(1000px, 100%)',
               maxHeight: '90vh',
@@ -1310,22 +1071,22 @@ export default function LaporanPage() {
                 gap: '10px',
                 flexWrap: 'wrap',
                 padding: '14px 18px',
-                borderBottom: '1px solid #e5e7eb',
+                borderBottom: '1px solid var(--bd, #e5e7eb)',
               }}
             >
               <div>
-                <div style={{ fontSize: '16px', fontWeight: '700', color: '#11251b' }}>
+                <div style={{ fontSize: '16px', fontWeight: '700', color: 'var(--tx-ink, #11251b)' }}>
                   Detail {detail.type === 'wip' ? 'Stok WIP' : 'Produksi Harian'}
                   <VersionBadge row={detail.row} />
                 </div>
-                <div style={{ fontSize: '12px', color: '#6b7280' }}>
+                <div style={{ fontSize: '12px', color: 'var(--tx-mute, #6b7280)' }}>
                   {rowLabel(detail.row)}
                   {detail.record?.updated_at
                     ? ` • terakhir diubah ${new Date(detail.record.updated_at).toLocaleString('id-ID')}`
                     : ''}
                 </div>
                 {detail.record && (
-                  <div style={{ fontSize: '12px', color: '#4b5563', marginTop: '2px' }}>
+                  <div style={{ fontSize: '12px', color: 'var(--tx-2, #4b5563)', marginTop: '2px' }}>
                     Diinput oleh{' '}
                     <strong>{detail.record.created_by_name || 'tidak tercatat'}</strong>
                     {detail.record.created_at ? ` • ${fmtWaktu(detail.record.created_at)}` : ''}
@@ -1361,7 +1122,7 @@ export default function LaporanPage() {
 
             <div style={{ padding: '14px 18px', overflowY: 'auto' }}>
               {detailLoading && <div style={{ fontSize: '13px' }}>Memuat detail...</div>}
-              {detailError && <div style={{ fontSize: '13px', color: '#b91c1c' }}>{detailError}</div>}
+              {detailError && <div style={{ fontSize: '13px', color: 'var(--tx-red, #b91c1c)' }}>{detailError}</div>}
               {detail.record &&
                 (detail.type === 'wip' ? (
                   <WipDetail record={detail.record} />

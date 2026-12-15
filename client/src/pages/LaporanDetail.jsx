@@ -230,7 +230,7 @@ function computeStokShare(stokMap) {
   const items = Object.keys(acc).sort((a, b) => a - b).map((t) => ({
     key: String(t), label: `${t} mm`, pcs: acc[t].pcs, value: acc[t].m3,
     pct: m3 > 0 ? (acc[t].m3 / m3) * 100 : 0,
-    color: THICKNESS_COLORS[String(t)] || '#6b7280',
+    color: THICKNESS_COLORS[String(t)] || 'var(--tx-mute, #6b7280)',
   }));
   return { items, pcs, m3 };
 }
@@ -601,14 +601,14 @@ function buildWip(wipData, tab) {
 // ---------------------------------------------------------------------------
 const th = { padding: '6px 8px', textAlign: 'left', fontSize: '12px' };
 const thR = { ...th, textAlign: 'right' };
-const td = { padding: '5px 8px', fontSize: '12px', borderBottom: '1px solid #f3f4f6' };
+const td = { padding: '5px 8px', fontSize: '12px', borderBottom: '1px solid var(--bd-soft, #f3f4f6)' };
 const tdR = { ...td, textAlign: 'right' };
 
 function GroupHeading({ children, right }) {
   return (
     <div
       style={{
-        fontSize: '14px', fontWeight: '700', color: 'white', background: '#178a43',
+        fontSize: '14px', fontWeight: '700', color: 'var(--on-brand, white)', background: 'var(--brand-600, #178a43)',
         padding: '7px 12px', borderRadius: '6px', margin: '14px 0 10px',
         display: 'flex', justifyContent: 'space-between', flexWrap: 'wrap', gap: '6px',
       }}
@@ -623,11 +623,11 @@ function SectionCard({ sec, showKet }) {
   const multi = sec.groups.length > 1;
   const cols = showKet ? 4 : 3;
   return (
-    <div style={{ border: '1px solid #e5e7eb', borderRadius: '8px', background: '#fafafa', padding: '10px 12px', marginBottom: '10px' }}>
+    <div style={{ border: '1px solid var(--bd, #e5e7eb)', borderRadius: '8px', background: 'var(--bg-soft, #fafafa)', padding: '10px 12px', marginBottom: '10px' }}>
       <div style={{ display: 'flex', justifyContent: 'space-between', flexWrap: 'wrap', gap: '6px', marginBottom: '6px' }}>
-        <div style={{ fontSize: '13px', fontWeight: '700', color: '#11251b' }}>{sec.title}</div>
+        <div style={{ fontSize: '13px', fontWeight: '700', color: 'var(--tx-ink, #11251b)' }}>{sec.title}</div>
         {sec.showTotal && (
-          <div style={{ fontSize: '12px', fontWeight: '700', color: '#374151' }}>
+          <div style={{ fontSize: '12px', fontWeight: '700', color: 'var(--tx-2, #374151)' }}>
             Total: {fmtPcs(sec.pcs)} Pcs | {fmtM3(sec.m3)} M³
           </div>
         )}
@@ -635,7 +635,7 @@ function SectionCard({ sec, showKet }) {
       <div style={{ overflowX: 'auto' }}>
         <table style={{ width: '100%', borderCollapse: 'collapse' }}>
           <thead>
-            <tr style={{ background: '#f3f4f6' }}>
+            <tr style={{ background: 'var(--bg-mute, #f3f4f6)' }}>
               <th style={th}>Item</th>
               <th style={thR}>Pcs</th>
               <th style={thR}>M³</th>
@@ -658,7 +658,7 @@ function GroupRows({ g, multi, cols, showKet }) {
     <>
       {g.title && (
         <tr>
-          <td colSpan={cols} style={{ ...td, fontWeight: '700', background: '#ecf7f0', color: '#14532d' }}>
+          <td colSpan={cols} style={{ ...td, fontWeight: '700', background: 'var(--brand-50, #ecf7f0)', color: 'var(--tx-brand-ink, #14532d)' }}>
             {g.title}
             {!g.noSub && (
               <span style={{ float: 'right' }}>
@@ -691,11 +691,11 @@ function SummaryTable({ title, sections }) {
   const rows = sections.filter((s) => s.showTotal);
   if (!rows.length) return null;
   return (
-    <div style={{ border: '1px solid #e5e7eb', borderRadius: '8px', padding: '10px 12px', marginBottom: '10px', background: '#f8fafc' }}>
-      <div style={{ fontSize: '13px', fontWeight: '700', marginBottom: '6px', color: '#11251b' }}>{title}</div>
+    <div style={{ border: '1px solid var(--bd, #e5e7eb)', borderRadius: '8px', padding: '10px 12px', marginBottom: '10px', background: 'var(--bg-soft, #f8fafc)' }}>
+      <div style={{ fontSize: '13px', fontWeight: '700', marginBottom: '6px', color: 'var(--tx-ink, #11251b)' }}>{title}</div>
       <table style={{ width: '100%', borderCollapse: 'collapse' }}>
         <thead>
-          <tr style={{ background: '#f3f4f6' }}>
+          <tr style={{ background: 'var(--bg-mute, #f3f4f6)' }}>
             <th style={th}>Bagian</th><th style={thR}>Total Pcs</th><th style={thR}>Total M³</th>
           </tr>
         </thead>
@@ -718,24 +718,24 @@ function GradeShareCards({ groups }) {
   if (!groups.length) return null;
   return (
     <div style={{ marginBottom: '10px' }}>
-      <div style={{ fontSize: '13px', fontWeight: '700', color: '#11251b', marginBottom: '2px' }}>
+      <div style={{ fontSize: '13px', fontWeight: '700', color: 'var(--tx-ink, #11251b)', marginBottom: '2px' }}>
         4A. Persentase Grade per Ketebalan (dari No. 4)
       </div>
-      <div style={{ fontSize: '11px', color: '#6b7280', marginBottom: '6px' }}>
+      <div style={{ fontSize: '11px', color: 'var(--tx-mute, #6b7280)', marginBottom: '6px' }}>
         % = M³ grade ÷ total M³ group ketebalan tersebut.
       </div>
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(300px, 100%), 1fr))', gap: '10px' }}>
         {groups.map((g) => (
-          <div key={g.groupKey} style={{ border: '1px solid #e5e7eb', borderRadius: '8px', background: '#fafafa', padding: '10px 12px' }}>
+          <div key={g.groupKey} style={{ border: '1px solid var(--bd, #e5e7eb)', borderRadius: '8px', background: 'var(--bg-soft, #fafafa)', padding: '10px 12px' }}>
             <div style={{ display: 'flex', justifyContent: 'space-between', flexWrap: 'wrap', gap: '6px', marginBottom: '6px' }}>
-              <div style={{ fontSize: '13px', fontWeight: '700', color: '#14532d' }}>{g.title}</div>
-              <div style={{ fontSize: '12px', fontWeight: '700', color: '#374151' }}>
+              <div style={{ fontSize: '13px', fontWeight: '700', color: 'var(--tx-brand-ink, #14532d)' }}>{g.title}</div>
+              <div style={{ fontSize: '12px', fontWeight: '700', color: 'var(--tx-2, #374151)' }}>
                 Total {fmtM3(g.m3)} M³
               </div>
             </div>
             <table style={{ width: '100%', borderCollapse: 'collapse' }}>
               <thead>
-                <tr style={{ background: '#f3f4f6' }}>
+                <tr style={{ background: 'var(--bg-mute, #f3f4f6)' }}>
                   <th style={th}>Grade</th>
                   <th style={thR}>Pcs</th>
                   <th style={thR}>M³</th>
@@ -752,11 +752,11 @@ function GradeShareCards({ groups }) {
                       <td style={tdR}>{r.m3 ? fmtM3(r.m3) : '-'}</td>
                       <td style={{ ...tdR, fontWeight: '700' }}>
                         <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'flex-end', gap: '6px' }}>
-                          <div style={{ flex: '1 1 auto', maxWidth: '60px', height: '6px', background: '#e5e7eb', borderRadius: '3px' }}>
+                          <div style={{ flex: '1 1 auto', maxWidth: '60px', height: '6px', background: 'var(--bg-track, #e5e7eb)', borderRadius: '3px' }}>
                             <div
                               style={{
                                 width: `${Math.min(100, r.pct)}%`, height: '100%', borderRadius: '3px',
-                                background: isReject ? '#dc2626' : '#178a43',
+                                background: isReject ? '#dc2626' : 'var(--brand-600, #178a43)',
                               }}
                             />
                           </div>
@@ -766,7 +766,7 @@ function GradeShareCards({ groups }) {
                     </tr>
                   );
                 })}
-                <tr style={{ background: '#f3f4f6' }}>
+                <tr style={{ background: 'var(--bg-mute, #f3f4f6)' }}>
                   <td style={{ ...td, fontWeight: '700' }}>Total</td>
                   <td style={{ ...tdR, fontWeight: '700' }}>{fmtPcs(g.pcs)}</td>
                   <td style={{ ...tdR, fontWeight: '700' }}>{fmtM3(g.m3)}</td>
@@ -785,11 +785,11 @@ function GradeShareCards({ groups }) {
 function StokShareCard({ stok }) {
   if (!stok) return null;
   return (
-    <div style={{ border: '1px solid #e5e7eb', borderRadius: '8px', background: '#fafafa', padding: '10px 12px', marginBottom: '10px' }}>
-      <div style={{ fontSize: '13px', fontWeight: '700', color: '#11251b', marginBottom: '2px' }}>
+    <div style={{ border: '1px solid var(--bd, #e5e7eb)', borderRadius: '8px', background: 'var(--bg-soft, #fafafa)', padding: '10px 12px', marginBottom: '10px' }}>
+      <div style={{ fontSize: '13px', fontWeight: '700', color: 'var(--tx-ink, #11251b)', marginBottom: '2px' }}>
         6A. Komposisi Stok Plywood per Ketebalan (dari No. 6)
       </div>
-      <div style={{ fontSize: '11px', color: '#6b7280', marginBottom: '10px' }}>
+      <div style={{ fontSize: '11px', color: 'var(--tx-mute, #6b7280)', marginBottom: '10px' }}>
         % = M³ ketebalan (semua jenis kayu) ÷ total M³ stok plywood. Total stok: {fmtPcs(stok.pcs)} Pcs | {fmtM3(stok.m3)} M³
       </div>
       <PieChart data={stok.items} />
@@ -803,14 +803,14 @@ function KampungLokasiCard({ data }) {
   const maxPcs = Math.max(...data.items.map((x) => x.pcs), 1);
   const th = { padding: '6px 8px', textAlign: 'left', fontSize: 12 };
   const thR = { ...th, textAlign: 'right' };
-  const td = { padding: '5px 8px', fontSize: 12, borderBottom: '1px solid #f3f4f6' };
+  const td = { padding: '5px 8px', fontSize: 12, borderBottom: '1px solid var(--bd-soft, #f3f4f6)' };
   const tdR = { ...td, textAlign: 'right' };
   return (
-    <div style={{ border: '1px solid #bfdbfe', borderRadius: '8px', background: '#f8fbff', padding: '10px 12px', marginBottom: '10px' }}>
-      <div style={{ fontSize: '13px', fontWeight: '700', color: '#1e3a8a', marginBottom: '2px' }}>
+    <div style={{ border: '1px solid var(--bd-blue, #bfdbfe)', borderRadius: '8px', background: 'var(--bg-blue-soft, #f8fbff)', padding: '10px 12px', marginBottom: '10px' }}>
+      <div style={{ fontSize: '13px', fontWeight: '700', color: 'var(--tx-blue, #1e3a8a)', marginBottom: '2px' }}>
         7.1A. Belum Repair Wip Akhir di Kampung per Lokasi
       </div>
-      <div style={{ fontSize: '11px', color: '#6b7280', marginBottom: '10px' }}>
+      <div style={{ fontSize: '11px', color: 'var(--tx-mute, #6b7280)', marginBottom: '10px' }}>
         % = Pcs lokasi ÷ total Belum Repair. Total: {fmtPcs(data.total)} Pcs | {data.filled} dari {data.items.length} lokasi terisi.
         Diagram menampilkan {Math.min(data.ranked.length, 6)} lokasi terbesar, sisanya digabung “Lainnya”.
       </div>
@@ -819,7 +819,7 @@ function KampungLokasiCard({ data }) {
       <div style={{ overflowX: 'auto', marginTop: '12px' }}>
         <table style={{ width: '100%', borderCollapse: 'collapse', minWidth: 420 }}>
           <thead>
-            <tr style={{ background: '#e8f0fb' }}>
+            <tr style={{ background: 'var(--bg-blue-soft, #e8f0fb)' }}>
               <th style={th}>No</th>
               <th style={th}>Lokasi</th>
               <th style={thR}>Pcs</th>
@@ -835,7 +835,7 @@ function KampungLokasiCard({ data }) {
                   <span
                     style={{
                       display: 'inline-block', width: 10, height: 10, borderRadius: 2, marginRight: 7,
-                      background: data.color[x.key] || (x.pcs > 0 ? '#9ca3af' : '#e5e7eb'),
+                      background: data.color[x.key] || (x.pcs > 0 ? '#9ca3af' : 'var(--bg-track, #e5e7eb)'),
                     }}
                   />
                   {x.label}
@@ -843,13 +843,13 @@ function KampungLokasiCard({ data }) {
                 <td style={tdR}>{x.pcs > 0 ? fmtPcs(x.pcs) : '-'}</td>
                 <td style={{ ...tdR, fontWeight: 700 }}>{x.pcs > 0 ? `${fmt2(x.pct)}%` : '-'}</td>
                 <td style={td}>
-                  <div style={{ background: '#e5e7eb', borderRadius: 3, height: 8 }}>
+                  <div style={{ background: 'var(--bg-track, #e5e7eb)', borderRadius: 3, height: 8 }}>
                     <div style={{ width: `${(x.pcs / maxPcs) * 100}%`, height: 8, borderRadius: 3, background: data.color[x.key] || '#9ca3af' }} />
                   </div>
                 </td>
               </tr>
             ))}
-            <tr style={{ background: '#f3f4f6', fontWeight: 700 }}>
+            <tr style={{ background: 'var(--bg-mute, #f3f4f6)', fontWeight: 700 }}>
               <td style={td} colSpan={2}>Total</td>
               <td style={tdR}>{fmtPcs(data.total)}</td>
               <td style={tdR}>100,00%</td>
@@ -868,12 +868,12 @@ export function ProduksiDetail({ record, rendFbTotal }) {
   veneer
     .find((s) => s.title.startsWith('13. Rendemen Veneer'))
     ?.groups[0].rows.push({ label: 'Rendemen F/B (Total Shift A + B)', text: rendFbTotal || '-' });
-  const empty = <div style={{ fontSize: '12px', color: '#6b7280' }}>Tidak ada data terisi.</div>;
+  const empty = <div style={{ fontSize: '12px', color: 'var(--tx-mute, #6b7280)' }}>Tidak ada data terisi.</div>;
 
   return (
     <>
       {record.catatan ? (
-        <div style={{ border: '1px solid #fde68a', background: '#fffbeb', borderRadius: '8px', padding: '10px 12px', fontSize: '13px', marginBottom: '10px' }}>
+        <div style={{ border: '1px solid var(--bd-amber, #fde68a)', background: 'var(--bg-amber-soft, #fffbeb)', borderRadius: '8px', padding: '10px 12px', fontSize: '13px', marginBottom: '10px' }}>
           <strong>Catatan shift:</strong> {record.catatan}
         </div>
       ) : null}
@@ -921,16 +921,16 @@ export function WipDetail({ record }) {
   return (
     <>
       {record.catatan ? (
-        <div style={{ border: '1px solid #fde68a', background: '#fffbeb', borderRadius: '8px', padding: '10px 12px', fontSize: '13px', marginBottom: '10px' }}>
+        <div style={{ border: '1px solid var(--bd-amber, #fde68a)', background: 'var(--bg-amber-soft, #fffbeb)', borderRadius: '8px', padding: '10px 12px', fontSize: '13px', marginBottom: '10px' }}>
           <strong>Catatan WIP:</strong> {record.catatan}
         </div>
       ) : null}
 
       <GroupHeading right={`${fmtPcs(grandPcs)} Pcs | ${fmtM3(grandM3)} M³`}>Total Stok WIP</GroupHeading>
-      <div style={{ border: '1px solid #e5e7eb', borderRadius: '8px', padding: '10px 12px', background: '#f8fafc' }}>
+      <div style={{ border: '1px solid var(--bd, #e5e7eb)', borderRadius: '8px', padding: '10px 12px', background: 'var(--bg-soft, #f8fafc)' }}>
         <table style={{ width: '100%', borderCollapse: 'collapse' }}>
           <thead>
-            <tr style={{ background: '#f3f4f6' }}>
+            <tr style={{ background: 'var(--bg-mute, #f3f4f6)' }}>
               <th style={th}>Area</th><th style={thR}>Total Pcs</th><th style={thR}>Total M³</th>
             </tr>
           </thead>
@@ -952,7 +952,7 @@ export function WipDetail({ record }) {
           {t.sections.length ? (
             t.sections.map((s) => <SectionCard key={s.title} sec={s} showKet />)
           ) : (
-            <div style={{ fontSize: '12px', color: '#6b7280' }}>Tidak ada data terisi.</div>
+            <div style={{ fontSize: '12px', color: 'var(--tx-mute, #6b7280)' }}>Tidak ada data terisi.</div>
           )}
         </div>
       ))}

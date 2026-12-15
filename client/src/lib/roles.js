@@ -4,6 +4,7 @@
 
 export const ALL_ROLES = [
   'admin', 'owner', 'manager', 'produksi', 'gudang_in', 'gudang_out', 'gudang_finance', 'master_gudang', 'viewer', 'user_admin',
+  'stok_plywood', 'stok_veneer', 'stok_log',
 ];
 
 export const ROLE_LABEL = {
@@ -17,6 +18,9 @@ export const ROLE_LABEL = {
   master_gudang: 'Master Gudang',
   viewer: 'Viewer',
   user_admin: 'Manajemen User',
+  stok_plywood: 'Stok Plywood',
+  stok_veneer: 'Stok Veneer',
+  stok_log: 'Stok Log',
 };
 
 export const ROLE_HINT = {
@@ -26,10 +30,13 @@ export const ROLE_HINT = {
   produksi: 'Input produksi harian & stok WIP, laporan produksi',
   gudang_in: 'Input transaksi masuk (barang datang)',
   gudang_out: 'Input transaksi keluar (pemakaian barang)',
-  gudang_finance: 'Ubah harga Master Gudang, isi harga transaksi masuk, lihat & export Laporan Gudang lengkap dengan nilai Rp',
+  gudang_finance: 'Ubah harga Master Gudang, isi harga transaksi masuk, lihat & export Laporan Gudang SPBP lengkap dengan nilai Rp',
   master_gudang: 'Kelola Master Gudang (tanpa melihat / mengubah harga)',
   viewer: 'Hanya melihat dashboard & laporan produksi',
   user_admin: 'Kelola akun user (tambah, ubah role, reset password, nonaktifkan) — kecuali akun admin & owner',
+  stok_plywood: 'Input & kelola stok crate Plywood (keluarkan crate, kelola grade), lihat Laporan Stok Ply & Veneer',
+  stok_veneer: 'Input & kelola stok crate Veneer (keluarkan crate, kelola grade), lihat Laporan Stok Ply & Veneer',
+  stok_log: 'Input stok log (masuk per No Induk, keluar / jual), lihat & export Laporan Stok Log',
 };
 
 export const ROLE_DESC = {
@@ -39,10 +46,13 @@ export const ROLE_DESC = {
   produksi: 'Mengisi data produksi harian dan stok WIP, serta melihat laporan.',
   gudang_in: 'Mencatat transaksi barang masuk gudang SPBP.',
   gudang_out: 'Mencatat transaksi barang keluar gudang SPBP.',
-  gudang_finance: 'Mengatur harga Master Gudang, mengisi harga transaksi masuk, serta melihat & export Laporan Gudang lengkap dengan harga dan total nilai keluar.',
+  gudang_finance: 'Mengatur harga Master Gudang, mengisi harga transaksi masuk, serta melihat & export Laporan Gudang SPBP lengkap dengan harga dan total nilai keluar.',
   master_gudang: 'Mengelola data barang di Master Gudang (kecuali harga).',
   viewer: 'Hanya melihat dashboard dan laporan.',
   user_admin: 'Mengelola akun user: menambah user, mengubah role, reset password, menonaktifkan, dan melihat siapa yang sedang online beserta aktivitasnya (kecuali akun admin dan owner).',
+  stok_plywood: 'Mencatat crate Plywood yang masuk gudang, mengisi tanggal keluar, mengelola grade Plywood, serta melihat & export Laporan Stok Ply & Veneer.',
+  stok_veneer: 'Mencatat crate Veneer yang masuk gudang, mengisi tanggal keluar, mengelola grade Veneer, serta melihat & export Laporan Stok Ply & Veneer.',
+  stok_log: 'Mencatat log yang masuk per No Induk, memilih Keluar / Jual / Keluar & Jual, serta melihat & export Laporan Stok Log.',
 };
 
 // Hanya admin yang boleh memberi / mengelola role admin & owner (sama dengan aturan server)
@@ -73,7 +83,7 @@ export function canAssignRoles(actor, roles) {
 }
 
 // Role gudang operasional & Manajemen User tidak memakai Dashboard (langsung ke halaman kerjanya)
-const NO_DASHBOARD_ROLES = ['master_gudang', 'gudang_in', 'gudang_out', 'user_admin'];
+const NO_DASHBOARD_ROLES = ['master_gudang', 'gudang_in', 'gudang_out', 'user_admin', 'stok_plywood', 'stok_veneer', 'stok_log'];
 
 export const roleLabels = (user) => rolesOf(user).map((r) => ROLE_LABEL[r] || r).join(', ');
 
@@ -111,6 +121,16 @@ export function accessOf(user) {
     summaryView: gin || gout || fin || r.includes('master_gudang'),
     summaryNilai: fin,
     canLaporanGudang: gin || gout || fin || r.includes('master_gudang'),
+    // Inventory Ply & Veneer (sama dengan plyVeneerPerms di server)
+    plywoodPage: full || r.includes('stok_plywood') || r.includes('manager'), // halaman Input Stok Plywood
+    plywoodCreate: adm || r.includes('stok_plywood'),
+    veneerPage: full || r.includes('stok_veneer') || r.includes('manager'),
+    veneerCreate: adm || r.includes('stok_veneer'),
+    canLaporanPlyVeneer: see || r.includes('stok_plywood') || r.includes('stok_veneer'),
+    // Inventory Log (sama dengan logPerms di server)
+    logPage: full || r.includes('stok_log'), // halaman Input Stok Log
+    logCreate: adm || r.includes('stok_log'),
+    canLaporanLog: see || r.includes('stok_log'),
   };
 }
 
@@ -122,6 +142,11 @@ export function defaultHome(user) {
   if (a.masukCreate) return '/transaksi-masuk';
   if (a.keluarCreate) return '/transaksi-keluar';
   if (a.canLaporanGudang) return '/laporan-gudang';
+  if (a.plywoodPage) return '/stok-plywood';
+  if (a.veneerPage) return '/stok-veneer';
+  if (a.canLaporanPlyVeneer) return '/laporan-stok-ply-veneer';
+  if (a.logPage) return '/input-stok-log';
+  if (a.canLaporanLog) return '/laporan-stok-log';
   if (a.canManageUsers) return '/users';
   return '/profil';
 }

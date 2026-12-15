@@ -55,7 +55,7 @@ export default function ExportButtons({ excelParams, getTable, printOptions, dis
         type="button"
         onClick={onExcel}
         disabled={disabled || busy}
-        style={{ ...btn, border: '1px solid #178a43', background: '#178a43', color: 'white', opacity: disabled ? 0.5 : 1 }}
+        style={{ ...btn, border: '1px solid var(--brand-600, #178a43)', background: 'var(--brand-600, #178a43)', color: 'var(--on-brand, white)', opacity: disabled ? 0.5 : 1 }}
       >
         <FileSpreadsheet size={14} />
         {busy ? 'Menyiapkan...' : 'Export Excel'}
@@ -65,12 +65,12 @@ export default function ExportButtons({ excelParams, getTable, printOptions, dis
         type="button"
         onClick={onPrint}
         disabled={disabled}
-        style={{ ...btn, border: '1px solid #d1d5db', background: 'white', color: '#374151', opacity: disabled ? 0.5 : 1 }}
+        style={{ ...btn, border: '1px solid var(--bd-strong, #d1d5db)', background: 'var(--surface, white)', color: 'var(--tx-2, #374151)', opacity: disabled ? 0.5 : 1 }}
       >
         <Printer size={14} />
         Cetak / PDF
       </button>
-      {msg && <span style={{ fontSize: '12px', color: '#b91c1c' }}>{msg}</span>}
+      {msg && <span style={{ fontSize: '12px', color: 'var(--tx-red, #b91c1c)' }}>{msg}</span>}
     </>
   );
 }

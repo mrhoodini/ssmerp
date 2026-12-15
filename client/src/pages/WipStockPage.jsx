@@ -2,7 +2,6 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import {
   Save,
-  RotateCcw,
   CheckCircle2,
   AlertCircle,
   Clock,
@@ -316,11 +315,11 @@ const WIP_CSS = `
 .wip-input {
   width: 100%;
   padding: 7px 9px;
-  border: 1px solid #d3dcd6;
+  border: 1px solid var(--bd-strong, #d3dcd6);
   border-radius: 8px;
   font-size: 13px;
   font-family: inherit;
-  background: white;
+  background: var(--surface, white);
 }
 
 /* Desktop: baris tabel 4 kolom */
@@ -336,20 +335,20 @@ const WIP_CSS = `
 .wip-rows { display: flex; flex-direction: column; gap: 6px; }
 .wip-row {
   align-items: center;
-  background: #fafafa;
+  background: var(--bg-soft, #fafafa);
   padding: 6px 8px;
   border-radius: 7px;
-  border: 1px solid #e5e7eb;
+  border: 1px solid var(--bd, #e5e7eb);
 }
-.wip-row.is-filled { background: #f0fdf4; border-color: #bbf7d0; }
-.wip-item { font-size: 13px; font-weight: 600; color: #1f2937; }
+.wip-row.is-filled { background: var(--bg-green-soft, #f0fdf4); border-color: var(--bd-green, #bbf7d0); }
+.wip-item { font-size: 13px; font-weight: 600; color: var(--tx-ink, #1f2937); }
 .wip-m3 {
   padding: 7px 9px;
-  background: #f3f4f6;
+  background: var(--bg-mute, #f3f4f6);
   border-radius: 6px;
   font-size: 13px;
   font-weight: 600;
-  color: #111827;
+  color: var(--tx-ink, #111827);
 }
 .wip-cell::before { display: none; }
 
@@ -411,7 +410,7 @@ const WIP_CSS = `
     content: attr(data-label);
     font-size: 11px;
     font-weight: 700;
-    color: #6b7280;
+    color: var(--tx-mute, #6b7280);
     text-transform: uppercase;
     letter-spacing: 0.03em;
     margin-bottom: 3px;
@@ -423,10 +422,10 @@ const WIP_CSS = `
     position: sticky;
     bottom: 0;
     z-index: 15;
-    background: white;
+    background: var(--surface, white);
     padding: 10px;
     margin: 10px -14px -14px;
-    border-top: 1px solid #e5e7eb;
+    border-top: 1px solid var(--bd, #e5e7eb);
     box-shadow: 0 -2px 8px rgba(0, 0, 0, 0.06);
   }
   .wip-bottom-nav { width: 100%; }
@@ -771,34 +770,6 @@ export default function WipStockPage() {
   const plywoodSummary = summarizeSections('plywood', [...PLYWOOD_WIP_SECTIONS, ...LEGACY_PLYWOOD_SECTIONS]);
   const tabSummary = { fb: fbSummary, core: coreSummary, plywood: plywoodSummary };
 
-  const handleReset = () => {
-    const fresh = createInitialWipState();
-    const tabLabel = WIP_TABS.find((t) => t.id === activeTab)?.label || activeTab;
-    const next = { ...form, [activeTab]: fresh[activeTab] };
-    // Kalau setelah tab ini dikosongkan semua tab kosong -> kembali ke kondisi awal (tanggal hari ini)
-    setForm(formHasData(next) ? next : fresh);
-    if (activeTab === 'plywood') {
-      setKruOpen({});
-      setMhnShown({});
-      setMhnPicker({});
-    }
-    setAvailableDraft(null);
-    setStatusMsg({ type: 'success', text: `Tab ${tabLabel} dikosongkan.` });
-  };
-
-  // Kosongkan SEMUA tab (F/B, Core, Plywood) + hapus draft + kembali ke tanggal hari ini
-  const handleResetAll = async () => {
-    if (formHasData(form) && !(await confirmDialog({ title: 'Reset semua tab?', message: 'Semua tab (F/B, Core, Plywood) dikosongkan dan tanggal kembali ke hari ini.', confirmText: 'Reset', danger: true }))) return;
-    clearNewDraft(getDraftKey(form.tanggal));
-    setForm(createInitialWipState());
-    setKruOpen({});
-    setMhnShown({});
-    setMhnPicker({});
-    setAvailableDraft(null);
-    setActiveTab('fb');
-    setStatusMsg({ type: 'success', text: 'Semua tab dikosongkan.' });
-  };
-
   const handleSubmit = async (e) => {
     e.preventDefault();
     setSubmitting(true);
@@ -924,8 +895,8 @@ export default function WipStockPage() {
     fontWeight: '700',
     marginBottom: '14px',
     paddingBottom: '10px',
-    borderBottom: '1px solid #edf1ee',
-    color: '#11251b',
+    borderBottom: '1px solid var(--bd-soft, #edf1ee)',
+    color: 'var(--tx-ink, #11251b)',
   };
   const grid3Style = {
     display: 'grid',
@@ -937,13 +908,13 @@ export default function WipStockPage() {
     fontSize: '12px',
     fontWeight: '600',
     marginBottom: '4px',
-    color: '#374151',
+    color: 'var(--tx-2, #374151)',
   };
 
   const headCell = {
     fontSize: '11px',
     fontWeight: '700',
-    color: '#6b7280',
+    color: 'var(--tx-mute, #6b7280)',
     textTransform: 'uppercase',
     letterSpacing: '0.03em',
   };
@@ -972,9 +943,9 @@ export default function WipStockPage() {
                 width: '26px',
                 height: '26px',
                 borderRadius: '6px',
-                border: '1px solid #f0b7b7',
-                background: '#fdeeee',
-                color: '#b42318',
+                border: '1px solid var(--bd-red, #f0b7b7)',
+                background: 'var(--bg-red-soft, #fdeeee)',
+                color: 'var(--tx-red, #b42318)',
                 cursor: 'pointer',
                 fontWeight: 700,
                 lineHeight: 1,
@@ -1006,7 +977,7 @@ export default function WipStockPage() {
               className="wip-input"
             />
           ) : r.pcsOnly ? (
-            <div className="wip-m3" style={{ color: '#9ca3af' }}>—</div>
+            <div className="wip-m3" style={{ color: 'var(--tx-faint, #9ca3af)' }}>—</div>
           ) : (
             <div className="wip-m3">{fmtNum(computedM3, 4)}</div>
           )}
@@ -1042,9 +1013,9 @@ export default function WipStockPage() {
     fontSize: '12px',
     fontWeight: 600,
     cursor: 'pointer',
-    border: tone === 'red' ? '1px solid #f0b7b7' : tone === 'gray' ? '1px solid #d1d5db' : '1px solid #b7e0c6',
-    background: tone === 'red' ? '#fdeeee' : tone === 'gray' ? '#f9fafb' : '#ecf7f0',
-    color: tone === 'red' ? '#b42318' : tone === 'gray' ? '#374151' : '#178a43',
+    border: tone === 'red' ? '1px solid var(--bd-red, #f0b7b7)' : tone === 'gray' ? '1px solid var(--bd-strong, #d1d5db)' : '1px solid var(--bd-brand, #b7e0c6)',
+    background: tone === 'red' ? 'var(--bg-red-soft, #fdeeee)' : tone === 'gray' ? 'var(--bg-soft, #f9fafb)' : 'var(--brand-50, #ecf7f0)',
+    color: tone === 'red' ? 'var(--tx-red, #b42318)' : tone === 'gray' ? 'var(--tx-2, #374151)' : 'var(--tx-brand, #178a43)',
   });
 
   const renderWipSections = (tabKey, sections) =>
@@ -1085,10 +1056,10 @@ export default function WipStockPage() {
               gap: '8px',
               marginBottom: '10px',
               paddingBottom: '8px',
-              borderBottom: '1px solid #e5e7eb',
+              borderBottom: '1px solid var(--bd, #e5e7eb)',
             }}
           >
-            <div style={{ fontSize: '14px', fontWeight: '700', color: '#11251b' }}>
+            <div style={{ fontSize: '14px', fontWeight: '700', color: 'var(--tx-ink, #11251b)' }}>
               {sec.no === 'Lama' ? '' : `${sec.no}. `}
               {sec.title}
             </div>
@@ -1096,8 +1067,8 @@ export default function WipStockPage() {
               style={{
                 fontSize: '12px',
                 fontWeight: '700',
-                color: secPcs > 0 ? '#065f46' : '#6b7280',
-                background: secPcs > 0 ? '#d1fae5' : '#f3f4f6',
+                color: secPcs > 0 ? 'var(--tx-green, #065f46)' : 'var(--tx-mute, #6b7280)',
+                background: secPcs > 0 ? 'var(--bg-green, #d1fae5)' : 'var(--bg-mute, #f3f4f6)',
                 padding: '3px 10px',
                 borderRadius: '999px',
               }}
@@ -1192,7 +1163,7 @@ export default function WipStockPage() {
       <style>{WIP_CSS}</style>
       <form onSubmit={handleSubmit}>
       {editLoading && (
-        <div style={{ padding: '10px 14px', borderRadius: '8px', marginBottom: '14px', fontSize: '13px', background: '#fffbeb', border: '1px solid #fde68a', color: '#92400e' }}>
+        <div style={{ padding: '10px 14px', borderRadius: '8px', marginBottom: '14px', fontSize: '13px', background: 'var(--bg-amber-soft, #fffbeb)', border: '1px solid var(--bd-amber, #fde68a)', color: 'var(--tx-amber, #92400e)' }}>
           Memuat data yang akan diedit...
         </div>
       )}
@@ -1201,7 +1172,7 @@ export default function WipStockPage() {
           style={{
             display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '10px', flexWrap: 'wrap',
             padding: '10px 14px', borderRadius: '8px', marginBottom: '14px', fontSize: '13px',
-            background: '#ecf7f0', border: '1px solid #b7e0c6', color: '#14532d',
+            background: 'var(--brand-50, #ecf7f0)', border: '1px solid var(--bd-brand, #b7e0c6)', color: 'var(--tx-brand-ink, #14532d)',
           }}
         >
           <span>
@@ -1217,7 +1188,7 @@ export default function WipStockPage() {
                 setEditId(null);
                 setSearchParams({}, { replace: true });
               }}
-              style={{ padding: '5px 10px', borderRadius: '6px', border: '1px solid #86cfa0', background: 'white', fontSize: '12px', cursor: 'pointer' }}
+              style={{ padding: '5px 10px', borderRadius: '6px', border: '1px solid var(--bd-brand, #86cfa0)', background: 'var(--surface, white)', fontSize: '12px', cursor: 'pointer' }}
             >
               Simpan sebagai data baru
             </button>
@@ -1230,7 +1201,7 @@ export default function WipStockPage() {
                   baselineRef.current = null;
                   setReloadTick((n) => n + 1);
                 }}
-                style={{ padding: '5px 10px', borderRadius: '6px', border: '1px solid #fca5a5', background: 'white', color: '#991b1b', fontSize: '12px', cursor: 'pointer' }}
+                style={{ padding: '5px 10px', borderRadius: '6px', border: '1px solid var(--bd-red, #fca5a5)', background: 'var(--surface, white)', color: 'var(--tx-red, #991b1b)', fontSize: '12px', cursor: 'pointer' }}
               >
                 Buang perubahan
               </button>
@@ -1243,7 +1214,7 @@ export default function WipStockPage() {
                 baselineRef.current = null;
                 navigate('/laporan');
               }}
-              style={{ padding: '5px 10px', borderRadius: '6px', border: '1px solid #d1d5db', background: 'white', fontSize: '12px', cursor: 'pointer' }}
+              style={{ padding: '5px 10px', borderRadius: '6px', border: '1px solid var(--bd-strong, #d1d5db)', background: 'var(--surface, white)', fontSize: '12px', cursor: 'pointer' }}
             >
               Batal edit
             </button>
@@ -1262,8 +1233,8 @@ export default function WipStockPage() {
                 alignItems: 'center',
                 gap: '6px',
                 fontSize: '12px',
-                color: '#065f46',
-                background: '#d1fae5',
+                color: 'var(--tx-green, #065f46)',
+                background: 'var(--bg-green, #d1fae5)',
                 padding: '7px 11px',
                 borderRadius: '8px',
                 fontWeight: '600',
@@ -1272,45 +1243,6 @@ export default function WipStockPage() {
               <Clock size={14} />
               Auto-save {lastAutoSave ? `(${lastAutoSave})` : 'aktif'}
             </span>
-
-            <button
-              type="button"
-              onClick={handleReset}
-              style={{
-                display: 'inline-flex',
-                alignItems: 'center',
-                gap: '6px',
-                padding: '9px 13px',
-                borderRadius: '8px',
-                border: '1px solid #d1d5db',
-                background: 'white',
-                cursor: 'pointer',
-                fontSize: '13px',
-              }}
-            >
-              <RotateCcw size={15} />
-              Reset Tab
-            </button>
-
-            <button
-              type="button"
-              onClick={handleResetAll}
-              style={{
-                display: 'inline-flex',
-                alignItems: 'center',
-                gap: '6px',
-                padding: '9px 13px',
-                borderRadius: '8px',
-                border: '1px solid #fca5a5',
-                background: 'white',
-                color: '#991b1b',
-                cursor: 'pointer',
-                fontSize: '13px',
-              }}
-            >
-              <RotateCcw size={15} />
-              Reset Semua
-            </button>
 
             <button
               type="submit"
@@ -1333,7 +1265,7 @@ export default function WipStockPage() {
             position: 'sticky',
             top: 0,
             zIndex: 20,
-            background: 'white',
+            background: 'var(--surface, white)',
             boxShadow: '0 2px 8px rgba(0,0,0,0.06)',
           }}
         >
@@ -1353,9 +1285,9 @@ export default function WipStockPage() {
                     gap: '7px',
                     padding: '8px 14px',
                     borderRadius: '8px',
-                    border: isAct ? '1px solid #178a43' : '1px solid #e5e7eb',
-                    background: isAct ? '#178a43' : '#f9fafb',
-                    color: isAct ? 'white' : '#1f2937',
+                    border: isAct ? '1px solid var(--brand-600, #178a43)' : '1px solid var(--bd, #e5e7eb)',
+                    background: isAct ? 'var(--brand-600, #178a43)' : 'var(--bg-soft, #f9fafb)',
+                    color: isAct ? 'var(--on-brand, white)' : 'var(--tx-ink, #1f2937)',
                     fontWeight: isAct ? '700' : '600',
                     fontSize: '13px',
                     cursor: 'pointer',
@@ -1366,8 +1298,8 @@ export default function WipStockPage() {
                   {s.totalPcs > 0 && (
                     <span
                       style={{
-                        background: isAct ? 'rgba(255,255,255,0.25)' : '#d1fae5',
-                        color: isAct ? 'white' : '#065f46',
+                        background: isAct ? 'rgba(255,255,255,0.25)' : 'var(--bg-green, #d1fae5)',
+                        color: isAct ? 'var(--on-brand, white)' : 'var(--tx-green, #065f46)',
                         padding: '1px 7px',
                         borderRadius: '999px',
                         fontSize: '11px',
@@ -1380,7 +1312,7 @@ export default function WipStockPage() {
                 </button>
               );
             })}
-            <span className="wip-page-count" style={{ marginLeft: 'auto', fontSize: '12px', color: '#6b7280' }}>
+            <span className="wip-page-count" style={{ marginLeft: 'auto', fontSize: '12px', color: 'var(--tx-mute, #6b7280)' }}>
               Halaman {tabIndex + 1} dari {WIP_TABS.length}
             </span>
           </div>
@@ -1391,7 +1323,7 @@ export default function WipStockPage() {
             style={{
               display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '12px', flexWrap: 'wrap',
               padding: '12px 14px', borderRadius: '8px', marginBottom: '16px', fontSize: '13px',
-              background: '#fffbeb', color: '#92400e', border: '1px solid #fde68a',
+              background: 'var(--bg-amber-soft, #fffbeb)', color: 'var(--tx-amber, #92400e)', border: '1px solid var(--bd-amber, #fde68a)',
             }}
           >
             <span>
@@ -1403,14 +1335,14 @@ export default function WipStockPage() {
               <button
                 type="button"
                 onClick={() => handleResumeDraft(otherDrafts[0])}
-                style={{ padding: '5px 10px', borderRadius: '6px', border: '1px solid #f59e0b', background: 'white', fontSize: '12px', cursor: 'pointer' }}
+                style={{ padding: '5px 10px', borderRadius: '6px', border: '1px solid #f59e0b', background: 'var(--surface, white)', fontSize: '12px', cursor: 'pointer' }}
               >
                 Lanjutkan
               </button>
               <button
                 type="button"
                 onClick={() => handleDiscardDraft(otherDrafts[0])}
-                style={{ padding: '5px 10px', borderRadius: '6px', border: '1px solid #fca5a5', background: 'white', color: '#991b1b', fontSize: '12px', cursor: 'pointer' }}
+                style={{ padding: '5px 10px', borderRadius: '6px', border: '1px solid var(--bd-red, #fca5a5)', background: 'var(--surface, white)', color: 'var(--tx-red, #991b1b)', fontSize: '12px', cursor: 'pointer' }}
               >
                 Buang draft
               </button>
@@ -1423,7 +1355,7 @@ export default function WipStockPage() {
             style={{
               display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '12px', flexWrap: 'wrap',
               padding: '12px 14px', borderRadius: '8px', marginBottom: '16px', fontSize: '13px',
-              background: '#fffbeb', color: '#92400e', border: '1px solid #fde68a',
+              background: 'var(--bg-amber-soft, #fffbeb)', color: 'var(--tx-amber, #92400e)', border: '1px solid var(--bd-amber, #fde68a)',
             }}
           >
             <span>
@@ -1433,7 +1365,7 @@ export default function WipStockPage() {
             <button
               type="button"
               onClick={() => setSearchParams({ edit: String(existing.id) }, { replace: true })}
-              style={{ padding: '6px 12px', borderRadius: '6px', border: '1px solid #f59e0b', background: 'white', fontWeight: 600, fontSize: '12px', cursor: 'pointer' }}
+              style={{ padding: '6px 12px', borderRadius: '6px', border: '1px solid #f59e0b', background: 'var(--surface, white)', fontWeight: 600, fontSize: '12px', cursor: 'pointer' }}
             >
               Ganti dengan data tersimpan
             </button>
@@ -1451,9 +1383,9 @@ export default function WipStockPage() {
               borderRadius: '8px',
               marginBottom: '16px',
               fontSize: '13px',
-              background: '#ecf7f0',
-              color: '#14532d',
-              border: '1px solid #b7e0c6',
+              background: 'var(--brand-50, #ecf7f0)',
+              color: 'var(--tx-brand-ink, #14532d)',
+              border: '1px solid var(--bd-brand, #b7e0c6)',
             }}
           >
             <span>
@@ -1470,8 +1402,8 @@ export default function WipStockPage() {
                 padding: '6px 12px',
                 borderRadius: '6px',
                 border: 'none',
-                background: '#178a43',
-                color: 'white',
+                background: 'var(--brand-600, #178a43)',
+                color: 'var(--on-brand, white)',
                 fontWeight: '600',
                 fontSize: '12px',
                 cursor: 'pointer',
@@ -1493,8 +1425,8 @@ export default function WipStockPage() {
               borderRadius: '8px',
               marginBottom: '18px',
               fontSize: '13px',
-              background: statusMsg.type === 'success' ? '#dcfce7' : '#fee2e2',
-              color: statusMsg.type === 'success' ? '#166534' : '#b91c1c',
+              background: statusMsg.type === 'success' ? 'var(--bg-green, #dcfce7)' : 'var(--bg-red, #fee2e2)',
+              color: statusMsg.type === 'success' ? 'var(--tx-green, #166534)' : 'var(--tx-red, #b91c1c)',
             }}
           >
             {statusMsg.type === 'success' ? <CheckCircle2 size={17} /> : <AlertCircle size={17} />}
@@ -1529,7 +1461,7 @@ export default function WipStockPage() {
                 />
               </div>
             </div>
-            <div style={{ marginTop: '8px', fontSize: '12px', color: '#6b7280' }}>
+            <div style={{ marginTop: '8px', fontSize: '12px', color: 'var(--tx-mute, #6b7280)' }}>
               Stok WIP diinput 1x per hari (stok akhir hari, tanpa shift). Tanggal cukup diisi sekali di sini
               (default: hari ini) — berlaku untuk semua halaman, dan tombol Simpan menyimpan F/B, Core, dan Plywood sekaligus.
             </div>
@@ -1553,9 +1485,9 @@ export default function WipStockPage() {
                 gap: '6px',
                 padding: '9px 14px',
                 borderRadius: '8px',
-                border: '1px solid #d1d5db',
-                background: !prevTab ? '#f3f4f6' : 'white',
-                color: !prevTab ? '#9ca3af' : '#1f2937',
+                border: '1px solid var(--bd-strong, #d1d5db)',
+                background: !prevTab ? 'var(--bg-mute, #f3f4f6)' : 'var(--surface, white)',
+                color: !prevTab ? 'var(--tx-faint, #9ca3af)' : 'var(--tx-ink, #1f2937)',
                 cursor: !prevTab ? 'not-allowed' : 'pointer',
                 fontSize: '13px',
                 fontWeight: '600',
@@ -1575,9 +1507,9 @@ export default function WipStockPage() {
                 gap: '6px',
                 padding: '9px 14px',
                 borderRadius: '8px',
-                border: '1px solid #178a43',
-                background: !nextTab ? '#f3f4f6' : '#ecf7f0',
-                color: !nextTab ? '#9ca3af' : '#178a43',
+                border: '1px solid var(--brand-600, #178a43)',
+                background: !nextTab ? 'var(--bg-mute, #f3f4f6)' : 'var(--brand-50, #ecf7f0)',
+                color: !nextTab ? 'var(--tx-faint, #9ca3af)' : 'var(--tx-brand, #178a43)',
                 cursor: !nextTab ? 'not-allowed' : 'pointer',
                 fontSize: '13px',
                 fontWeight: '600',

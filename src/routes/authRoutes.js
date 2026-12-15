@@ -1,7 +1,7 @@
 const express = require('express');
 const rateLimit = require('express-rate-limit');
 const router = express.Router();
-const { login, getMe, updateMe, changePassword, updateAvatar, deleteAvatar, heartbeat, logout } = require('../controllers/authController');
+const { login, getMe, updateMe, changePassword, updateAvatar, deleteAvatar, heartbeat, logout, getTheme, updateTheme } = require('../controllers/authController');
 const { authenticate } = require('../middlewear/auth');
 
 // Batasi percobaan login: maks 10 kali GAGAL per 15 menit per IP
@@ -32,6 +32,8 @@ router.patch('/me', authenticate, updateMe);
 router.post('/change-password', authenticate, passwordLimiter, changePassword);
 router.put('/me/avatar', authenticate, updateAvatar);
 router.delete('/me/avatar', authenticate, deleteAvatar);
+router.get('/me/theme', authenticate, getTheme);
+router.put('/me/theme', authenticate, updateTheme);
 router.post('/me/heartbeat', authenticate, heartbeat);
 router.post('/logout', authenticate, logout);
 

@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import {
-  UserPlus, RefreshCw, Shield, Trash2, KeyRound, Search, Users as UsersIcon, UserCheck, UserX, Loader2, X, Power,
+  UserPlus, Shield, Trash2, KeyRound, Search, Users as UsersIcon, UserCheck, UserX, Loader2, X, Power,
   BadgeCheck, Ban, ShieldCheck, UserCircle2,
 } from 'lucide-react';
 import { apiJson, getSessionUser } from '../lib/api';
@@ -307,9 +307,6 @@ export default function UsersPage() {
           <p>Kelola akun karyawan yang dapat masuk ke SSMERP{isOwnerOnly ? ' (Anda dapat mengelola semua akun selain admin & owner)' : ''}. Kolom Kehadiran menunjukkan halaman yang sedang dibuka dan apa yang sedang dikerjakan.</p>
         </div>
         <div className="head-actions">
-          <button type="button" onClick={() => loadUsers()} disabled={loading} className="btn btn-secondary">
-            <RefreshCw size={15} className={loading ? 'spin' : ''} /> Muat ulang
-          </button>
           <button type="button" className="btn btn-primary" onClick={() => { resetForm(); setShowForm((s) => !s); }}>
             {showForm ? <X size={16} /> : <UserPlus size={16} />} {showForm ? 'Tutup form' : 'Tambah user'}
           </button>

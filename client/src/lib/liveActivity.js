@@ -47,7 +47,12 @@ const PAGE_LABEL = {
   '/master-gudang': 'Master Gudang',
   '/transaksi-masuk': 'Transaksi Masuk',
   '/transaksi-keluar': 'Transaksi Keluar',
-  '/laporan-gudang': 'Laporan Gudang',
+  '/laporan-gudang': 'Laporan Gudang SPBP',
+  '/stok-plywood': 'Input Stok Plywood',
+  '/stok-veneer': 'Input Stok Veneer',
+  '/laporan-stok-ply-veneer': 'Laporan Stok Ply & Veneer',
+  '/input-stok-log': 'Input Stok Log',
+  '/laporan-stok-log': 'Laporan Stok Log',
   '/users': 'Manajemen User',
   '/profil': 'Profil Saya',
 };

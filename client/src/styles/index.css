@@ -113,32 +113,32 @@ a:focus-visible,
 }
 
 ::placeholder {
-  color: #9aa8a0;
+  color: var(--tx-faint, #9aa8a0);
 }
 
 /* Scrollbar tipis & rapi (Chrome / Edge) */
 * {
   scrollbar-width: thin;
-  scrollbar-color: #c6d2cb transparent;
+  scrollbar-color: var(--scroll, #c6d2cb) transparent;
 }
 *::-webkit-scrollbar {
   width: 10px;
   height: 10px;
 }
 *::-webkit-scrollbar-thumb {
-  background: #c6d2cb;
+  background: var(--scroll, #c6d2cb);
   border-radius: 10px;
   border: 2px solid transparent;
   background-clip: padding-box;
 }
 *::-webkit-scrollbar-thumb:hover {
-  background: #a9b8af;
+  background: var(--scroll-2, #a9b8af);
   background-clip: padding-box;
   border: 2px solid transparent;
 }
 
 ::selection {
-  background: #bfe8cf;
+  background: var(--select-bg, #bfe8cf);
 }
 
 /* Angka rata & sejajar di tabel */

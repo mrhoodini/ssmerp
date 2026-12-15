@@ -32,6 +32,8 @@ const SNAP_GROUP = /^(WIP F\/B Green|Wip (Awal|Akhir) di Kampung)/;
 const isRepairSection = (t) => t.startsWith('12–18');
 
 const iso = (d) => d.toISOString().slice(0, 10);
+// Stok Plywood (No. 6): kolom AKUMULASI = stok TERAKHIR di seluruh periode (stok adalah snapshot, tidak dijumlahkan)
+const AKUM_LAST = /^6\. Stok Plywood/;
 const cmpRec = (a, b) => (a.tanggal === b.tanggal ? a.shift.localeCompare(b.shift) : a.tanggal.localeCompare(b.tanggal));
 
 // ---------------------------------------------------------------------------
@@ -154,6 +156,7 @@ function buildProduksiLines(recs, logStock) {
         kind: 'item',
         label: `  ${sec.title}`,
         snapshot: SNAP_SECTION.test(sec.title) || isRepairSection(sec.title),
+        akumLast: AKUM_LAST.test(sec.title),
         get: (rec) => ({ pcs: rec.full[proc][si].pcs, m3: rec.full[proc][si].m3 }),
       });
     });
@@ -180,6 +183,7 @@ function buildProduksiLines(recs, logStock) {
             kind: 'item',
             label: `  ${r.label}`,
             snapshot,
+            akumLast: AKUM_LAST.test(sec.title),
             textual: r.text !== undefined && !r.rend && !r.sum && !r.per,
             per: r.per?.unit,
             sum: r.sum?.unit,
@@ -198,6 +202,7 @@ function buildProduksiLines(recs, logStock) {
           kind: 'total',
           label: '  Total',
           snapshot: secSnap || isRepairSection(sec.title),
+          akumLast: AKUM_LAST.test(sec.title),
           get: (rec) => ({ pcs: rec.full[proc][si].pcs, m3: rec.full[proc][si].m3 }),
         });
       }
@@ -224,6 +229,7 @@ function buildProduksiLines(recs, logStock) {
         master.stokShare.items.forEach((it, ii) => body.push({
           kind: 'share',
           snapshot: true,
+          akumLast: true,
           label: `  ${it.label}`,
           get: (rec) => ({ m3: rec.full.stokShare.items[ii].m3, base: rec.full.stokShare.m3 }),
         }));
@@ -460,6 +466,16 @@ function sheetProduksi(wb, meta, recs, periods, shifts, logStock) {
     // akumulasi
     if (ln.fb) put(1, shifts.length > 1 ? cellVal(allRecs) : null, LGREEN);
     else if (ln.kind === 'ratio') put(1, { pct: ratioAgg(allRecs, ln.xi) }, LGREEN);
+    else if (ln.snapshot && ln.akumLast) {
+      // stok terakhir yang terisi (shift terakhir bisa saja tidak mengisi stok)
+      const desc = [...allRecs].sort(cmpRec).reverse();
+      let v = null;
+      for (const rec of desc) {
+        const cand = cellVal([rec]);
+        if (cand && (cand.pct ? cand.pct > 0 : dec(cand.pcs) || dec(cand.m3))) { v = cand; break; }
+      }
+      put(1, v, LGREEN);
+    }
     else if (ln.snapshot || ln.textual) put(1, null, LGREEN);
     else put(1, cellVal(allRecs), LGREEN);
 
@@ -509,7 +525,7 @@ function sheetProduksi(wb, meta, recs, periods, shifts, logStock) {
     r = writeAudit(sh, r, lastCol, periods, shifts, buckets, { P0, stride: blocks * 2, step: 2, tail: shifts.length > 1 ? 2 : 0 });
   }
 
-  sh.set(r + 1, 0, 'Keterangan: Akumulasi = jumlah seluruh shift di periode. Baris stok / WIP / repair (snapshot) tidak dijumlahkan'
+  sh.set(r + 1, 0, 'Keterangan: Akumulasi = jumlah seluruh shift di periode. Baris stok / WIP / repair (snapshot) tidak dijumlahkan (kecuali 6. Stok Plywood: Akumulasi = stok terakhir di periode)'
     + (periods.mode === 'month' ? '; per bulan menampilkan data terakhir di bulan itu.' : '.')
     + (logStock ? ' Stok Awal/Akhir Log: hanya kolom Akumulasi, dihitung dari semua shift.' : ''), { size: 9, color: '6B7280' });
   sh.freezeAt(H + 3, P0);
@@ -536,6 +552,8 @@ function sheetStokDiagram(wb, meta, recs, periods, shifts) {
     });
     if (share) blocks.push({ p, rec: pick, share });
   });
+  // Blok AKUMULASI: stok terakhir di seluruh rentang (hanya kalau periode > 1 kolom)
+  if (blocks.length > 1) blocks.unshift({ ...blocks[blocks.length - 1], p: { label: 'AKUMULASI' } });
   if (!blocks.length) {
     sh.set(5, 0, 'Tidak ada data stok plywood pada periode ini.', { size: 10, color: '6B7280' });
     return;

@@ -1,12 +1,13 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { NavLink } from 'react-router-dom';
 import {
-  RefreshCw, TrendingUp, TrendingDown, Minus, Factory, Flame, Combine, Wrench,
+  TrendingUp, TrendingDown, Minus, Factory, Flame, Combine, Wrench,
   Layers, TreePine, Table2, ChevronDown, ArrowRight, Boxes,
 } from 'lucide-react';
 import PieChart, { THICKNESS_COLORS } from './PieChart';
 
 import { friendlyError } from '../lib/api';
+import { accessOf } from '../lib/roles';
 const API_BASE =
   import.meta.env.VITE_API_URL || `http://${window.location.hostname}:5000`;
 
@@ -32,7 +33,8 @@ function getPresets() {
   const firstPrev = new Date(today.getFullYear(), today.getMonth() - 1, 1);
   const lastPrev = new Date(today.getFullYear(), today.getMonth(), 0);
   return [
-    { id: 'today', label: 'Hari ini', from: toYmd(today), to: toYmd(today) },
+    // Server memilih tanggal terbaru yang lengkap (Shift A + B + Stok WIP); from/to hanya cadangan
+    { id: 'latest', label: 'Terakhir update', latest: true, from: toYmd(today), to: toYmd(today) },
     { id: '7d', label: '7 hari', from: toYmd(addDays(today, -6)), to: toYmd(today) },
     { id: 'month', label: 'Bulan ini', from: toYmd(firstThis), to: toYmd(today) },
     { id: 'prev', label: 'Bulan lalu', from: toYmd(firstPrev), to: toYmd(lastPrev) },
@@ -63,16 +65,22 @@ function getCurrentUser() {
   }
 }
 
+// Warna grafik: ikut tema (nilai cadangan = tema Terang bawaan)
 const C = {
-  brand: '#178a43',
-  brandDark: '#11251b',
-  brandSoft: '#dff3e6',
-  green: '#16a34a',
-  red: '#dc2626',
-  amber: '#d97706',
-  blue: '#2563eb',
-  gray: '#8a9a90',
-  grid: '#eef0f4',
+  brand: 'var(--ch-brand, #178a43)',
+  brandText: 'var(--tx-brand, #178a43)',
+  brandDark: 'var(--tx-ink, #11251b)',
+  brandSoft: 'var(--brand-100, #dff3e6)',
+  green: 'var(--ch-green, #16a34a)',
+  red: 'var(--ch-red, #dc2626)',
+  amber: 'var(--ch-amber, #d97706)',
+  blue: 'var(--ch-blue, #2563eb)',
+  leaf: 'var(--ch-leaf, #14532d)',
+  wood: 'var(--ch-wood, #92400e)',
+  teal: 'var(--ch-teal, #0f766e)',
+  purple: 'var(--ch-purple, #7c3aed)',
+  gray: 'var(--tx-faint, #8a9a90)',
+  grid: 'var(--ch-grid, #eef0f4)',
 };
 
 // ---------------------------------------------------------------------------
@@ -167,7 +175,7 @@ function Sparkline({ values, color, height = 34 }) {
   const y = (v) => height - 3 - ((v - min) / span) * (height - 8);
   const line = values.map((v, i) => `${i === 0 ? 'M' : 'L'}${x(i)},${y(v)}`).join(' ');
   const area = `${line} L${x(values.length - 1)},${height} L${x(0)},${height} Z`;
-  const gid = `sp-${color.replace('#', '')}`;
+  const gid = `sp-${color.replace(/[^a-z0-9]/gi, '')}`;
   return (
     <svg viewBox={`0 0 ${W} ${height}`} preserveAspectRatio="none" style={{ width: '100%', height, display: 'block' }} aria-hidden="true">
       <defs>
@@ -189,7 +197,7 @@ function Ring({ pct, color = C.brand, size = 74, stroke = 8 }) {
   const p = Math.max(0, Math.min(100, pct || 0));
   return (
     <svg width={size} height={size} viewBox={`0 0 ${size} ${size}`} role="img" aria-label={`${fmt(pct, 1)} persen`}>
-      <circle cx={size / 2} cy={size / 2} r={r} fill="none" stroke="#e8efe9" strokeWidth={stroke} />
+      <circle cx={size / 2} cy={size / 2} r={r} fill="none" stroke="var(--ch-track, #e8efe9)" strokeWidth={stroke} />
       <circle
         cx={size / 2} cy={size / 2} r={r} fill="none" stroke={color} strokeWidth={stroke} strokeLinecap="round"
         strokeDasharray={`${(p / 100) * circ} ${circ}`} transform={`rotate(-90 ${size / 2} ${size / 2})`}
@@ -293,7 +301,7 @@ function AreaChart({ data, valueKey, color, unit = '', height = 190 }) {
       <path d={path} pathLength="1" className="draw-line" fill="none" stroke={color} strokeWidth="2.4" strokeLinejoin="round" strokeLinecap="round" />
       {data.map((d, i) => (
         <g key={d.tanggal}>
-          <circle cx={x(i)} cy={y(d[valueKey])} r="4" fill="#fff" stroke={color} strokeWidth="2" className="chart-dot" style={{ animationDelay: `${0.35 + i * 0.05}s` }}>
+          <circle cx={x(i)} cy={y(d[valueKey])} r="4" fill="var(--surface, #fff)" stroke={color} strokeWidth="2" className="chart-dot" style={{ animationDelay: `${0.35 + i * 0.05}s` }}>
             <title>{`${shortDate(d.tanggal)}: ${fmt(d[valueKey])}${unit}`}</title>
           </circle>
           {i % labelEvery === 0 && (
@@ -356,7 +364,7 @@ function PairBars({ data }) {
 
 function WipBars({ wip }) {
   const items = [
-    { label: 'Veneer F/B', value: wip.fbM3, color: '#14532d' },
+    { label: 'Veneer F/B', value: wip.fbM3, color: C.leaf },
     { label: 'Core', value: wip.coreM3, color: C.amber },
     { label: 'Plywood', value: wip.plywoodM3, color: C.brand },
   ];
@@ -369,7 +377,7 @@ function WipBars({ wip }) {
             <span>{it.label}</span>
             <strong>{fmt(it.value)} M³</strong>
           </div>
-          <div style={{ background: '#f3f4f6', borderRadius: 6, height: 12 }}>
+          <div style={{ background: 'var(--bg-mute, #f3f4f6)', borderRadius: 6, height: 12 }}>
             <div className="grow-bar" style={{ width: `${(it.value / max) * 100}%`, background: it.color, height: '100%', borderRadius: 6 }} />
           </div>
         </div>
@@ -499,7 +507,7 @@ export function DashboardView({ data, presetId, periodText }) {
         </div>
         <div className="flow-grid">
           <FlowCard
-            step={1} icon={TreePine} title="Kupas Log" color="#92400e"
+            step={1} icon={TreePine} title="Kupas Log" color={C.wood}
             main={pr.kupas.rotary} mainLabel="Pemakaian log (Input Rotary)"
             rows={[
               { label: 'Penerimaan log', value: pr.kupas.logIn },
@@ -507,17 +515,17 @@ export function DashboardView({ data, presetId, periodText }) {
             ]}
           />
           <FlowCard
-            step={2} icon={Flame} title="Press Dryer Core" color="#d97706"
+            step={2} icon={Flame} title="Press Dryer Core" color={C.amber}
             main={pr.dryer.out} mainLabel="Output dryer" rend={pr.dryer.rendPct} rendPrev={pp.dryer.rendPct}
             rows={[{ label: 'Input', value: pr.dryer.in }, { label: 'Output', value: pr.dryer.out }]}
           />
           <FlowCard
-            step={3} icon={Combine} title="Core Builder" color="#0f766e"
+            step={3} icon={Combine} title="Core Builder" color={C.teal}
             main={pr.cb.out} mainLabel="Output core builder" rend={pr.cb.rendPct} rendPrev={pp.cb.rendPct}
             rows={[{ label: 'Input', value: pr.cb.in }, { label: 'Output', value: pr.cb.out }]}
           />
           <FlowCard
-            step={4} icon={Wrench} title="Repair Core" color="#7c3aed"
+            step={4} icon={Wrench} title="Repair Core" color={C.purple}
             main={pr.repair.out} mainLabel="Output repair" rend={pr.repair.rendPct} rendPrev={pp.repair.rendPct}
             rows={[
               { label: 'Dari Core Builder', value: pr.repair.inCb },
@@ -526,7 +534,7 @@ export function DashboardView({ data, presetId, periodText }) {
             ]}
           />
           <FlowCard
-            step={5} icon={Layers} title="Veneer F/B" color="#2563eb"
+            step={5} icon={Layers} title="Veneer F/B" color={C.blue}
             main={pr.fb.packing} mainLabel="Hasil packing F/B" rend={pr.fb.rendPct} rendPrev={pp.fb.rendPct}
             rows={[{ label: 'Stok F/B (akhir)', value: pr.fb.stok }]}
           />
@@ -574,25 +582,25 @@ export function DashboardView({ data, presetId, periodText }) {
       <div className="content-card dash-block">
         <div className="card-heading" style={{ marginBottom: 14 }}>
           <h3>Kualitas — Passing Ratio Plywood</h3>
-          <NavLink to="/laporan" style={{ color: C.brand, fontSize: 13 }}>Lihat Laporan</NavLink>
+          <NavLink to="/laporan" style={{ color: C.brandText, fontSize: 13 }}>Lihat Laporan</NavLink>
         </div>
         <div className="ratio-grid">
           {[
-            { key: 'export', label: 'Export', color: C.brand, bg: '#ecf7f0', goodWhenUp: true },
-            { key: 'local', label: 'Local', color: C.blue, bg: '#eff6ff', goodWhenUp: true },
-            { key: 'reject', label: 'Reject', color: C.red, bg: '#fef2f2', goodWhenUp: false },
+            { key: 'export', label: 'Export', color: C.brand, text: C.brandText, bg: 'var(--brand-50, #ecf7f0)', goodWhenUp: true },
+            { key: 'local', label: 'Local', color: C.blue, text: 'var(--tx-blue, #2563eb)', bg: 'var(--bg-blue-soft, #eff6ff)', goodWhenUp: true },
+            { key: 'reject', label: 'Reject', color: C.red, text: 'var(--tx-red, #dc2626)', bg: 'var(--bg-red-soft, #fef2f2)', goodWhenUp: false },
           ].map((r) => (
             <div key={r.key} className="ratio-card" style={{ background: r.bg }}>
-              <div className="ratio-name" style={{ color: r.color }}>Ratio {r.label}</div>
-              <div className="ratio-val" style={{ color: r.color }}><AnimatedNumber value={cur.ratios[r.key].pct} />%</div>
+              <div className="ratio-name" style={{ color: r.text }}>Ratio {r.label}</div>
+              <div className="ratio-val" style={{ color: r.text }}><AnimatedNumber value={cur.ratios[r.key].pct} />%</div>
               <div className="ratio-bar"><div className="grow-bar" style={{ width: `${Math.min(100, cur.ratios[r.key].pct)}%`, background: r.color }} /></div>
               <div className="ratio-sub">{fmt(cur.ratios[r.key].goodM3, 2)} dari {fmt(cur.ratios[r.key].baseM3, 2)} M³</div>
               <DeltaPill now={cur.ratios[r.key].pct} prev={prev.ratios[r.key].pct} goodWhenUp={r.goodWhenUp} compact />
             </div>
           ))}
-          <div className="ratio-card" style={{ background: '#f8fafc' }}>
-            <div className="ratio-name" style={{ color: '#475569' }}>Berat Labur</div>
-            <div className="ratio-val" style={{ color: '#334155' }}><AnimatedNumber value={cur.beratLaburGrSft} /><small> Gr/Sft</small></div>
+          <div className="ratio-card" style={{ background: 'var(--bg-soft, #f8fafc)' }}>
+            <div className="ratio-name" style={{ color: 'var(--tx-2, #475569)' }}>Berat Labur</div>
+            <div className="ratio-val" style={{ color: 'var(--tx-2, #334155)' }}><AnimatedNumber value={cur.beratLaburGrSft} /><small> Gr/Sft</small></div>
             <div className="ratio-sub">Pemakaian lem ÷ jumlah core</div>
             <DeltaPill now={cur.beratLaburGrSft} prev={prev.beratLaburGrSft} goodWhenUp={false} unit="Gr/Sft" compact />
           </div>
@@ -681,11 +689,10 @@ export function DashboardView({ data, presetId, periodText }) {
 // ---------------------------------------------------------------------------
 export default function DashboardPage() {
   const presets = useMemo(() => getPresets(), []);
-  const [presetId, setPresetId] = useState('month');
+  const [presetId, setPresetId] = useState('latest');
   const [data, setData] = useState(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
-  const [reloadKey, setReloadKey] = useState(0);
   const [updatedAt, setUpdatedAt] = useState(null);
 
   useEffect(() => {
@@ -698,7 +705,7 @@ export default function DashboardPage() {
       setError('');
       try {
         const res = await fetch(
-          `${API_BASE}/api/dashboard?from=${preset.from}&to=${preset.to}`,
+          `${API_BASE}/api/dashboard?${preset.latest ? 'latest=1' : `from=${preset.from}&to=${preset.to}`}`,
           { headers: user?.token ? { Authorization: `Bearer ${user.token}` } : {} }
         );
         const json = await res.json().catch(() => ({}));
@@ -715,7 +722,7 @@ export default function DashboardPage() {
     return () => {
       active = false;
     };
-  }, [presetId, presets, reloadKey]);
+  }, [presetId, presets]);
 
   const periodText = data
     ? data.period.from === data.period.to
@@ -732,7 +739,10 @@ export default function DashboardPage() {
           <h1>Dashboard Produksi</h1>
           <p>{periodText || 'Memuat…'}{data ? ` · ${data.entryCount} data shift` : ''}</p>
         </div>
-        <NavLink to="/input-produksi" className="dash-hero-btn">+ Input Hasil Produksi</NavLink>
+        {/* Hanya untuk role yang boleh menginput produksi (bukan manager / owner / viewer / finance) */}
+        {accessOf(getCurrentUser()).canInput && (
+          <NavLink to="/input-produksi" className="dash-hero-btn">+ Input Hasil Produksi</NavLink>
+        )}
       </div>
 
       {/* Filter periode */}
@@ -742,9 +752,6 @@ export default function DashboardPage() {
             {p.label}
           </button>
         ))}
-        <button type="button" className="chip refresh" onClick={() => setReloadKey((k) => k + 1)} title="Muat ulang">
-          <RefreshCw size={13} className={loading ? 'spin' : ''} /> Refresh
-        </button>
         {updatedAt && (
           <span className="updated-at">Diperbarui {updatedAt.toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' })}</span>
         )}

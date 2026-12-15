@@ -44,7 +44,15 @@ export default function ProfileActivity({ info, person, self, viewer }) {
       return va.canViewLaporan ? { ...activityTarget(i), title: 'Lihat di Laporan Produksi & WIP' } : null;
     }
     if (i.jenis === 'masuk' || i.jenis === 'keluar') {
-      return (i.jenis === 'masuk' ? va.masukView : va.keluarView) ? { ...activityTarget(i), title: 'Lihat di Laporan Gudang' } : null;
+      return (i.jenis === 'masuk' ? va.masukView : va.keluarView) ? { ...activityTarget(i), title: 'Lihat di Laporan Gudang SPBP' } : null;
+    }
+    if (i.jenis === 'plywood' || i.jenis === 'veneer') {
+      if (i.jenis === 'plywood' ? va.plywoodPage : va.veneerPage) return { ...activityTarget(i), title: `Buka Input Stok ${i.jenis === 'plywood' ? 'Plywood' : 'Veneer'}` };
+      return va.canLaporanPlyVeneer ? { to: '/laporan-stok-ply-veneer', state: { plyVeneer: { jenis: i.jenis } }, title: 'Lihat di Laporan Stok Ply & Veneer' } : null;
+    }
+    if (i.jenis === 'log') {
+      if (va.logPage) return { ...activityTarget(i), title: 'Buka Input Stok Log' };
+      return va.canLaporanLog ? { to: '/laporan-stok-log', title: 'Lihat di Laporan Stok Log' } : null;
     }
     return va.canMasterGudang ? { ...activityTarget(i), title: 'Lihat di Master Gudang' } : null;
   };

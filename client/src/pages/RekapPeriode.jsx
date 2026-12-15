@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import ExportButtons from './ExportButtons';
 
 const lastDayOf = (y, m) => new Date(y, m, 0).getDate(); // m = 1-12
-import { ChevronLeft, ChevronRight, RefreshCw, AlertCircle } from 'lucide-react';
+import { ChevronLeft, ChevronRight, AlertCircle } from 'lucide-react';
 
 const API_BASE =
   import.meta.env.VITE_API_URL || `http://${window.location.hostname}:5000`;
@@ -119,55 +119,55 @@ const cardTitle = {
   fontWeight: '700',
   marginBottom: '12px',
   paddingBottom: '8px',
-  borderBottom: '1px solid #e5e7eb',
-  color: '#11251b',
+  borderBottom: '1px solid var(--bd, #e5e7eb)',
+  color: 'var(--tx-ink, #11251b)',
 };
 const navBtn = {
   display: 'inline-flex',
   alignItems: 'center',
   padding: '7px 9px',
   borderRadius: '8px',
-  border: '1px solid #d1d5db',
-  background: 'white',
+  border: '1px solid var(--bd-strong, #d1d5db)',
+  background: 'var(--surface, white)',
   cursor: 'pointer',
 };
 const selectStyle = {
   padding: '7px 10px',
-  border: '1px solid #d1d5db',
+  border: '1px solid var(--bd-strong, #d1d5db)',
   borderRadius: '8px',
   fontSize: '13px',
-  background: 'white',
+  background: 'var(--surface, white)',
 };
 const stickyLabel = {
   position: 'sticky',
   left: 0,
   zIndex: 2,
-  background: 'white',
+  background: 'var(--surface, white)',
   minWidth: '190px',
   maxWidth: '190px',
   textAlign: 'left',
   padding: '6px 10px',
   whiteSpace: 'nowrap',
-  borderRight: '2px solid #d1d5db',
+  borderRight: '2px solid var(--bd-strong, #d1d5db)',
 };
 const cellBase = {
   padding: '5px 8px',
   textAlign: 'right',
   fontVariantNumeric: 'tabular-nums',
   whiteSpace: 'nowrap',
-  borderRight: '1px solid #f1f5f9',
+  borderRight: '1px solid var(--bd-soft, #f1f5f9)',
 };
 const headCell = {
   padding: '6px 8px',
   fontSize: '11px',
   fontWeight: '700',
   textAlign: 'center',
-  color: '#374151',
-  background: '#f3f4f6',
-  borderRight: '1px solid #e5e7eb',
+  color: 'var(--tx-2, #374151)',
+  background: 'var(--bg-mute, #f3f4f6)',
+  borderRight: '1px solid var(--bd, #e5e7eb)',
   whiteSpace: 'nowrap',
 };
-const akumBg = '#ecf7f0';
+const akumBg = 'var(--brand-50, #ecf7f0)';
 
 function SectionRow({ label, colSpan }) {
   return (
@@ -177,13 +177,13 @@ function SectionRow({ label, colSpan }) {
         style={{
           position: 'sticky',
           left: 0,
-          background: '#e5efe9',
+          background: 'var(--bg-track, #e5efe9)',
           padding: '5px 10px',
           fontSize: '11px',
           fontWeight: '800',
           letterSpacing: '0.04em',
           textTransform: 'uppercase',
-          color: '#14532d',
+          color: 'var(--tx-brand-ink, #14532d)',
         }}
       >
         {label}
@@ -197,7 +197,7 @@ function Notice({ error, onRetry }) {
     <div
       style={{
         display: 'flex', alignItems: 'center', gap: '8px', padding: '12px 14px', borderRadius: '8px',
-        marginBottom: '16px', fontSize: '13px', background: '#fee2e2', color: '#b91c1c',
+        marginBottom: '16px', fontSize: '13px', background: 'var(--bg-red, #fee2e2)', color: 'var(--tx-red, #b91c1c)',
       }}
     >
       <AlertCircle size={16} />
@@ -306,32 +306,32 @@ export function RekapBulanan() {
     rows.map((r) => {
       const akum = model.monthBucket[r.id];
       const cell = (v, extra = {}, colSpan = 1) => (
-        <td colSpan={colSpan} style={{ ...cellBase, fontWeight: r.bold ? 700 : 400, color: v === null ? '#d1d5db' : '#111827', ...extra }}>
+        <td colSpan={colSpan} style={{ ...cellBase, fontWeight: r.bold ? 700 : 400, color: v === null ? 'var(--tx-off, #d1d5db)' : 'var(--tx-ink, #111827)', ...extra }}>
           {v === null ? '' : fmt(v, r.dec)}
         </td>
       );
       return (
-        <tr key={r.id} style={{ borderBottom: '1px solid #f1f5f9' }}>
+        <tr key={r.id} style={{ borderBottom: '1px solid var(--bd-soft, #f1f5f9)' }}>
           <td style={{ ...stickyLabel, fontWeight: r.bold ? 700 : 500, fontSize: '12.5px' }}>{r.label}</td>
           {model.days.map((x) =>
             mode === 'shift' && r.kind === 'stock' ? (
               // Stok WIP per hari (tanpa shift): satu nilai, sel melintasi kolom A + B
               <FragmentCells key={x.d}>
-                {cell(x.day[r.id], { background: x.isSunday ? '#fafafa' : undefined, textAlign: 'center' }, 2)}
+                {cell(x.day[r.id], { background: x.isSunday ? 'var(--bg-soft, #fafafa)' : undefined, textAlign: 'center' }, 2)}
               </FragmentCells>
             ) : mode === 'shift' ? (
               <FragmentCells key={x.d}>
-                {cell(x.a[r.id], { background: x.isSunday ? '#fafafa' : undefined })}
-                {cell(x.b[r.id], { background: x.isSunday ? '#fafafa' : undefined })}
+                {cell(x.a[r.id], { background: x.isSunday ? 'var(--bg-soft, #fafafa)' : undefined })}
+                {cell(x.b[r.id], { background: x.isSunday ? 'var(--bg-soft, #fafafa)' : undefined })}
               </FragmentCells>
             ) : (
-              <FragmentCells key={x.d}>{cell(x.day[r.id], { background: x.isSunday ? '#fafafa' : undefined })}</FragmentCells>
+              <FragmentCells key={x.d}>{cell(x.day[r.id], { background: x.isSunday ? 'var(--bg-soft, #fafafa)' : undefined })}</FragmentCells>
             )
           )}
           <td
             style={{
               ...cellBase, background: akumBg, fontWeight: 700, position: 'sticky', right: 0,
-              borderLeft: '2px solid #86cfa0', minWidth: '110px',
+              borderLeft: '2px solid var(--bd-brand, #86cfa0)', minWidth: '110px',
             }}
           >
             {akum === null ? '' : fmt(akum, r.dec)}
@@ -370,7 +370,7 @@ export function RekapBulanan() {
           </div>
 
           <div style={{ display: 'flex', gap: '8px', alignItems: 'center', flexWrap: 'wrap' }}>
-            <div style={{ display: 'inline-flex', border: '1px solid #d1d5db', borderRadius: '8px', overflow: 'hidden' }}>
+            <div style={{ display: 'inline-flex', border: '1px solid var(--bd-strong, #d1d5db)', borderRadius: '8px', overflow: 'hidden' }}>
               {[
                 { id: 'shift', label: 'Per Shift (A / B)' },
                 { id: 'hari', label: 'Total per Hari' },
@@ -381,17 +381,13 @@ export function RekapBulanan() {
                   onClick={() => setMode(o.id)}
                   style={{
                     padding: '7px 12px', fontSize: '12.5px', fontWeight: 600, border: 'none', cursor: 'pointer',
-                    background: mode === o.id ? '#178a43' : 'white', color: mode === o.id ? 'white' : '#374151',
+                    background: mode === o.id ? 'var(--brand-600, #178a43)' : 'var(--surface, white)', color: mode === o.id ? 'var(--on-brand, white)' : 'var(--tx-2, #374151)',
                   }}
                 >
                   {o.label}
                 </button>
               ))}
             </div>
-            <button type="button" onClick={load} disabled={loading} style={{ ...navBtn, gap: '6px', fontSize: '13px' }}>
-              <RefreshCw size={14} />
-              {loading ? 'Memuat...' : 'Refresh'}
-            </button>
             <ExportButtons
               disabled={!(data.produksi.length || data.wip.length)}
               excelParams={{ type: 'bulanan', month: `${year}-${pad2(month)}` }}
@@ -428,7 +424,7 @@ export function RekapBulanan() {
       <div className="content-card">
         <div style={cardTitle}>
           Rekap Produksi Bulanan — {BULAN[month - 1]} {year}
-          <span style={{ marginLeft: '12px', fontSize: '12px', fontWeight: 600, color: '#178a43' }}>
+          <span style={{ marginLeft: '12px', fontSize: '12px', fontWeight: 600, color: 'var(--tx-brand, #178a43)' }}>
             Hari Kerja: {model.hariKerja}
           </span>
         </div>
@@ -440,25 +436,25 @@ export function RekapBulanan() {
           </div>
         ) : (
           <>
-            <div style={{ overflow: 'auto', maxHeight: 'calc(100vh - 360px)', border: '1px solid #e5e7eb', borderRadius: '8px' }}>
+            <div style={{ overflow: 'auto', maxHeight: 'calc(100vh - 360px)', border: '1px solid var(--bd, #e5e7eb)', borderRadius: '8px' }}>
               <table ref={tableRef} style={{ borderCollapse: 'separate', borderSpacing: 0, fontSize: '12px', minWidth: '100%' }}>
                 <thead style={{ position: 'sticky', top: 0, zIndex: 3 }}>
                   <tr>
-                    <th rowSpan={mode === 'shift' ? 2 : 1} style={{ ...headCell, ...stickyLabel, background: '#f3f4f6', textAlign: 'left', zIndex: 4 }}>
+                    <th rowSpan={mode === 'shift' ? 2 : 1} style={{ ...headCell, ...stickyLabel, background: 'var(--bg-mute, #f3f4f6)', textAlign: 'left', zIndex: 4 }}>
                       Uraian
                     </th>
                     {model.days.map((x) => (
                       <th
                         key={x.d}
                         colSpan={mode === 'shift' ? 2 : 1}
-                        style={{ ...headCell, color: x.isSunday ? '#b91c1c' : '#374151' }}
+                        style={{ ...headCell, color: x.isSunday ? 'var(--tx-red, #b91c1c)' : 'var(--tx-2, #374151)' }}
                       >
                         {x.d}
                       </th>
                     ))}
                     <th
                       rowSpan={mode === 'shift' ? 2 : 1}
-                      style={{ ...headCell, background: '#d6efe0', color: '#14532d', position: 'sticky', right: 0, borderLeft: '2px solid #86cfa0' }}
+                      style={{ ...headCell, background: 'var(--bg-brand, #d6efe0)', color: 'var(--tx-brand-ink, #14532d)', position: 'sticky', right: 0, borderLeft: '2px solid var(--bd-brand, #86cfa0)' }}
                     >
                       AKUMULASI
                     </th>
@@ -467,8 +463,8 @@ export function RekapBulanan() {
                     <tr>
                       {model.days.map((x) => (
                         <FragmentCells key={x.d}>
-                          <th style={{ ...headCell, fontWeight: 600, background: '#f9fafb' }}>A</th>
-                          <th style={{ ...headCell, fontWeight: 600, background: '#fffbeb' }}>B</th>
+                          <th style={{ ...headCell, fontWeight: 600, background: 'var(--bg-soft, #f9fafb)' }}>A</th>
+                          <th style={{ ...headCell, fontWeight: 600, background: 'var(--bg-amber-soft, #fffbeb)' }}>B</th>
                         </FragmentCells>
                       ))}
                     </tr>
@@ -482,7 +478,7 @@ export function RekapBulanan() {
                 </tbody>
               </table>
             </div>
-            <p style={{ marginTop: '10px', fontSize: '12px', color: '#6b7280' }}>
+            <p style={{ marginTop: '10px', fontSize: '12px', color: 'var(--tx-mute, #6b7280)' }}>
               Kolom merah = hari Minggu. Rendemen pada kolom AKUMULASI dihitung dari total pembilang ÷ total Input Rotary
               (bukan penjumlahan persen). Hari Kerja = jumlah tanggal yang punya data produksi.
             </p>
@@ -559,7 +555,7 @@ export function RekapTahunan() {
     const pct = ((cur - prev) / Math.abs(prev)) * 100;
     const up = pct >= 0;
     return (
-      <div style={{ fontSize: '10.5px', fontWeight: 600, color: up ? '#15803d' : '#b91c1c' }}>
+      <div style={{ fontSize: '10.5px', fontWeight: 600, color: up ? 'var(--tx-green, #15803d)' : 'var(--tx-red, #b91c1c)' }}>
         {up ? '▲' : '▼'} {fmt(Math.abs(pct), 1)}%
       </div>
     );
@@ -570,21 +566,21 @@ export function RekapTahunan() {
       const yearV = shown(r, model.yearBucket, model.yearHariKerja);
       const perHariRow = valueMode === 'perHari' && r.kind === 'sum';
       return (
-        <tr key={r.id} style={{ borderBottom: '1px solid #f1f5f9' }}>
+        <tr key={r.id} style={{ borderBottom: '1px solid var(--bd-soft, #f1f5f9)' }}>
           <td style={{ ...stickyLabel, fontWeight: r.bold ? 700 : 500, fontSize: '12.5px' }}>
             {r.label}
-            {perHariRow && <span style={{ color: '#9ca3af', fontWeight: 500 }}> / hari kerja</span>}
+            {perHariRow && <span style={{ color: 'var(--tx-faint, #9ca3af)', fontWeight: 500 }}> / hari kerja</span>}
           </td>
           {model.cols.map((c, i) => {
             const v = shown(r, c.bucket, c.hariKerja);
             return (
-              <td key={BULAN_PENDEK[i]} style={{ ...cellBase, fontWeight: r.bold ? 700 : 400, color: v === null ? '#d1d5db' : '#111827', minWidth: '84px' }}>
+              <td key={BULAN_PENDEK[i]} style={{ ...cellBase, fontWeight: r.bold ? 700 : 400, color: v === null ? 'var(--tx-off, #d1d5db)' : 'var(--tx-ink, #111827)', minWidth: '84px' }}>
                 {v === null ? (c.has ? '-' : '') : fmt(v, r.dec)}
                 {renderDelta(r, i)}
               </td>
             );
           })}
-          <td style={{ ...cellBase, background: akumBg, fontWeight: 700, borderLeft: '2px solid #86cfa0', minWidth: '110px' }}>
+          <td style={{ ...cellBase, background: akumBg, fontWeight: 700, borderLeft: '2px solid var(--bd-brand, #86cfa0)', minWidth: '110px' }}>
             {yearV === null ? '' : fmt(yearV, r.dec)}
           </td>
         </tr>
@@ -624,10 +620,6 @@ export function RekapTahunan() {
               <input type="checkbox" checked={showDelta} onChange={(e) => setShowDelta(e.target.checked)} />
               Tampilkan % vs bulan sebelumnya
             </label>
-            <button type="button" onClick={load} disabled={loading} style={{ ...navBtn, gap: '6px', fontSize: '13px' }}>
-              <RefreshCw size={14} />
-              {loading ? 'Memuat...' : 'Refresh'}
-            </button>
             <ExportButtons
               disabled={!(data.produksi.length || data.wip.length)}
               excelParams={{ type: 'tahunan', year: String(year) }}
@@ -666,28 +658,28 @@ export function RekapTahunan() {
           </div>
         ) : (
           <>
-            <div style={{ overflow: 'auto', border: '1px solid #e5e7eb', borderRadius: '8px' }}>
+            <div style={{ overflow: 'auto', border: '1px solid var(--bd, #e5e7eb)', borderRadius: '8px' }}>
               <table ref={tableRef} style={{ borderCollapse: 'separate', borderSpacing: 0, fontSize: '12px', minWidth: '100%' }}>
                 <thead>
                   <tr>
-                    <th style={{ ...headCell, ...stickyLabel, background: '#f3f4f6', textAlign: 'left', zIndex: 4 }}>Uraian</th>
+                    <th style={{ ...headCell, ...stickyLabel, background: 'var(--bg-mute, #f3f4f6)', textAlign: 'left', zIndex: 4 }}>Uraian</th>
                     {BULAN_PENDEK.map((b) => (
                       <th key={b} style={headCell}>{b}</th>
                     ))}
-                    <th style={{ ...headCell, background: '#d6efe0', color: '#14532d', borderLeft: '2px solid #86cfa0' }}>
+                    <th style={{ ...headCell, background: 'var(--bg-brand, #d6efe0)', color: 'var(--tx-brand-ink, #14532d)', borderLeft: '2px solid var(--bd-brand, #86cfa0)' }}>
                       {valueMode === 'perHari' ? 'RATA-RATA' : 'AKUMULASI'}
                     </th>
                   </tr>
                 </thead>
                 <tbody>
-                  <tr style={{ background: '#f9fafb', borderBottom: '1px solid #e5e7eb' }}>
+                  <tr style={{ background: 'var(--bg-soft, #f9fafb)', borderBottom: '1px solid var(--bd, #e5e7eb)' }}>
                     <td style={{ ...stickyLabel, fontWeight: 700, fontSize: '12.5px' }}>Hari Kerja</td>
                     {model.cols.map((c, i) => (
                       <td key={BULAN_PENDEK[i]} style={{ ...cellBase, fontWeight: 700 }}>
                         {c.has ? c.hariKerja : ''}
                       </td>
                     ))}
-                    <td style={{ ...cellBase, background: akumBg, fontWeight: 700, borderLeft: '2px solid #86cfa0' }}>
+                    <td style={{ ...cellBase, background: akumBg, fontWeight: 700, borderLeft: '2px solid var(--bd-brand, #86cfa0)' }}>
                       {model.yearHariKerja}
                     </td>
                   </tr>
@@ -698,7 +690,7 @@ export function RekapTahunan() {
                 </tbody>
               </table>
             </div>
-            <p style={{ marginTop: '10px', fontSize: '12px', color: '#6b7280' }}>
+            <p style={{ marginTop: '10px', fontSize: '12px', color: 'var(--tx-mute, #6b7280)' }}>
               Bandingkan bulan dengan jumlah hari kerja berbeda memakai mode “Rata-rata per hari kerja”. Rendemen dihitung
               dari total pembilang ÷ total Input Rotary. Stok WIP bukan dijumlahkan — yang tampil adalah nilai terakhir.
             </p>

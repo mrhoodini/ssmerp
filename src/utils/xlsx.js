@@ -262,6 +262,7 @@ function createWorkbook() {
     let freeze = null;
     let filterRef = null;
     let landscape = true;
+    let gridLines = true;
     const charts = [];
 
     const sheet = {
@@ -307,6 +308,11 @@ function createWorkbook() {
         landscape = false;
         return sheet;
       },
+      // Sembunyikan garis kisi (tampilan seperti dashboard)
+      hideGrid() {
+        gridLines = false;
+        return sheet;
+      },
       xml() {
         const rows = new Map();
         cells.forEach((cell, k) => {
@@ -342,13 +348,14 @@ function createWorkbook() {
               .map((w, i) => (w ? `<col min="${i + 1}" max="${i + 1}" width="${w}" customWidth="1"/>` : ''))
               .join('')}</cols>`
           : '';
+        const gl = gridLines ? '' : ' showGridLines="0"';
         const pane = freeze
-          ? `<sheetViews><sheetView workbookViewId="0"><pane ${freeze.c ? `xSplit="${freeze.c}" ` : ''}${
+          ? `<sheetViews><sheetView${gl} workbookViewId="0"><pane ${freeze.c ? `xSplit="${freeze.c}" ` : ''}${
               freeze.r ? `ySplit="${freeze.r}" ` : ''
             }topLeftCell="${ref(freeze.r, freeze.c)}" activePane="${
               freeze.r && freeze.c ? 'bottomRight' : freeze.r ? 'bottomLeft' : 'topRight'
             }" state="frozen"/></sheetView></sheetViews>`
-          : '<sheetViews><sheetView workbookViewId="0"/></sheetViews>';
+          : `<sheetViews><sheetView${gl} workbookViewId="0"/></sheetViews>`;
 
         return (
           '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>' +

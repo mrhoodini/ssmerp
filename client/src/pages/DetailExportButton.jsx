@@ -34,25 +34,12 @@ export default function DetailExportButton({ params, disabled, label = 'Export E
         onClick={onClick}
         disabled={disabled || busy}
         title="Unduh Excel detail (semua item per tanggal & shift) untuk periode yang dipilih"
-        style={{
-          display: 'inline-flex',
-          alignItems: 'center',
-          gap: '6px',
-          padding: '8px 14px',
-          borderRadius: '8px',
-          fontSize: '13px',
-          fontWeight: 600,
-          cursor: disabled || busy ? 'not-allowed' : 'pointer',
-          border: '1px solid #178a43',
-          background: '#178a43',
-          color: 'white',
-          opacity: disabled ? 0.5 : 1,
-        }}
+        className="btn btn-primary gd-export"
       >
-        <FileText size={14} />
+        <FileText size={15} />
         {busy ? 'Menyiapkan detail...' : label}
       </button>
-      {msg && <span style={{ fontSize: '12px', color: '#b91c1c' }}>{msg}</span>}
+      {msg && <span style={{ fontSize: '12px', color: 'var(--tx-red, #b91c1c)' }}>{msg}</span>}
     </>
   );
 }

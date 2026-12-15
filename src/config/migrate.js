@@ -1,4 +1,5 @@
 const pool = require('./db');
+const { normRincian, HARGA_AWAL } = require('../utils/rekapVolume');
 
 // Menambah kolom audit (siapa & kapan input / ubah) ke tabel produksi_harian dan wip_harian.
 // Aman dijalankan berulang kali (IF NOT EXISTS). Data lama tidak diubah:
@@ -41,7 +42,8 @@ async function ensureUserColumns() {
       ADD COLUMN IF NOT EXISTS current_path TEXT,
       ADD COLUMN IF NOT EXISTS current_doing TEXT,
       ADD COLUMN IF NOT EXISTS current_dirty BOOLEAN NOT NULL DEFAULT FALSE,
-      ADD COLUMN IF NOT EXISTS current_since TIMESTAMPTZ
+      ADD COLUMN IF NOT EXISTS current_since TIMESTAMPTZ,
+      ADD COLUMN IF NOT EXISTS theme JSONB
   `);
 
   // Satu user bisa punya banyak role. Kolom `role` lama tetap dipertahankan sebagai role utama
@@ -194,6 +196,188 @@ async function ensureAktivitasTable() {
   await pool.query('CREATE INDEX IF NOT EXISTS gudang_aktivitas_waktu_idx ON gudang_aktivitas (waktu DESC)');
 }
 
+// Inventory Ply & Veneer: stok per crate (sheet "Data Stok" di Excel Monitoring Aging & Jumlah Stok Warehouse
+// Plywood / Veneer) + daftar grade per jenis (sheet "Master Grade"). Kubikasi, status, aging & kategori aging
+// TIDAK disimpan — selalu dihitung dari tebal, isi, tanggal produksi & tanggal keluar (lihat utils/plyVeneer.js).
+// Grade bawaan = isi sheet Master Grade kedua Excel; hanya diisi kalau jenis itu belum punya grade sama sekali.
+const DEFAULT_GRADES = {
+  plywood: ['UTY L', 'UTY', 'REJECT', 'UTY 1-A', 'UTY 1-B', 'UTY E', 'UTY 1', 'AFKIR'],
+  veneer: ['Uty Export', 'Uty Better', 'Uty Jual', 'Uty-E jual', 'Uty', 'Uty Pakai', 'Uty1', 'Uty1 pakai', 'Uty1 Jual',
+    'Back Export', 'Back Jual', 'Back Pakai', 'Back', 'Back E Jual', 'Long Core', 'All Grade', 'Face Kruing', 'Back Kruing'],
+};
+async function ensurePlyVeneerTables() {
+  await pool.query(`
+    CREATE TABLE IF NOT EXISTS ply_veneer_grade (
+      id         SERIAL PRIMARY KEY,
+      jenis      TEXT NOT NULL CHECK (jenis IN ('plywood', 'veneer')),
+      nama       TEXT NOT NULL,
+      urutan     INTEGER NOT NULL DEFAULT 0,
+      created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+    )
+  `);
+  await pool.query('CREATE UNIQUE INDEX IF NOT EXISTS ply_veneer_grade_nama_uq ON ply_veneer_grade (jenis, lower(nama))');
+  await pool.query(`
+    CREATE TABLE IF NOT EXISTS ply_veneer_crate (
+      id              SERIAL PRIMARY KEY,
+      jenis           TEXT NOT NULL CHECK (jenis IN ('plywood', 'veneer')),
+      no_crate        TEXT NOT NULL,
+      tgl_produksi    DATE,
+      tebal           NUMERIC(8,2) NOT NULL,
+      grade           TEXT NOT NULL,
+      isi             NUMERIC(14,2) NOT NULL,
+      tgl_keluar      DATE,
+      keterangan      TEXT,
+      created_at      TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+      created_by      INTEGER,
+      created_by_name TEXT,
+      updated_at      TIMESTAMPTZ,
+      updated_by      INTEGER,
+      updated_by_name TEXT
+    )
+  `);
+  await pool.query('CREATE INDEX IF NOT EXISTS ply_veneer_crate_jenis_keluar_idx ON ply_veneer_crate (jenis, tgl_keluar)');
+  await pool.query('CREATE INDEX IF NOT EXISTS ply_veneer_crate_no_idx ON ply_veneer_crate (jenis, upper(no_crate))');
+  for (const [jenis, list] of Object.entries(DEFAULT_GRADES)) {
+    const has = await pool.query('SELECT 1 FROM ply_veneer_grade WHERE jenis = $1 LIMIT 1', [jenis]);
+    if (has.rowCount) continue;
+    for (let i = 0; i < list.length; i += 1) {
+      await pool.query(
+        'INSERT INTO ply_veneer_grade (jenis, nama, urutan) VALUES ($1, $2, $3) ON CONFLICT DO NOTHING',
+        [jenis, list[i], i + 1]
+      );
+    }
+  }
+}
+
+// Inventory Log: masuk per No Induk (sheet masuk di SSM Stok Log / SSM Rekap Volume) + pergerakan keluar / jual.
+// Stok TIDAK disimpan: selalu dihitung = saldo awal + masuk - keluar - jual (lihat utils/stokLog.js).
+// log_keluar.masuk_id boleh kosong (keluar dari stok awal / No Induk tahun lalu yang tidak ada data masuknya).
+const LOG_ALAMAT_AWAL = [
+  'BANJARNEGARA', 'BANYUMAS', 'BEDAGAS', 'BOBOTSARI', 'BUKATEJA', 'CIAMIS', 'CILACAP', 'CILONGOK', 'DADAN HERDIANA', 'KARANG ANYAR', 'KEBUMEN',
+  'LARANGAN', 'MAJENANG', 'PACITAN', 'PANGANDARAN', 'PURBALINGGA', 'PURWOREJO', 'SERANG', 'SUMATRA', 'SUMEDANG', 'TASIKMALAYA', 'WONOSOBO',
+];
+async function ensureLogTables() {
+  await pool.query(`
+    CREATE TABLE IF NOT EXISTS log_masuk (
+      id              SERIAL PRIMARY KEY,
+      tgl             DATE NOT NULL,
+      no_induk        TEXT,
+      pcs             NUMERIC(12,2) NOT NULL CHECK (pcs >= 0),
+      volume          NUMERIC(12,3) NOT NULL,
+      keterangan      TEXT,
+      created_at      TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+      created_by      INTEGER,
+      created_by_name TEXT,
+      updated_at      TIMESTAMPTZ,
+      updated_by      INTEGER,
+      updated_by_name TEXT
+    )
+  `);
+  // Rincian penerimaan (SSM Rekap Volume): pemasok, kendaraan, nota, dan rincian per diameter [{ b, btg, qty, price }]
+  await pool.query(`
+    ALTER TABLE log_masuk
+      ADD COLUMN IF NOT EXISTS no_pol      TEXT,
+      ADD COLUMN IF NOT EXISTS no_nota     TEXT,
+      ADD COLUMN IF NOT EXISTS supplier    TEXT,
+      ADD COLUMN IF NOT EXISTS alamat      TEXT,
+      ADD COLUMN IF NOT EXISTS grouping    TEXT,
+      ADD COLUMN IF NOT EXISTS rincian     JSONB,
+      ADD COLUMN IF NOT EXISTS bayar_tgl   DATE,
+      ADD COLUMN IF NOT EXISTS bayar_total NUMERIC(14,0) NOT NULL DEFAULT 0
+  `);
+  await pool.query('CREATE INDEX IF NOT EXISTS log_masuk_tgl_idx ON log_masuk (tgl)');
+  await pool.query('CREATE INDEX IF NOT EXISTS log_masuk_no_idx ON log_masuk (upper(no_induk))');
+  await pool.query(`
+    CREATE TABLE IF NOT EXISTS log_keluar (
+      id              SERIAL PRIMARY KEY,
+      masuk_id        INTEGER REFERENCES log_masuk(id) ON DELETE CASCADE,
+      tipe            TEXT NOT NULL CHECK (tipe IN ('keluar', 'jual')),
+      tgl             DATE NOT NULL,
+      no_induk        TEXT,
+      pcs             NUMERIC(12,2) NOT NULL CHECK (pcs >= 0),
+      volume          NUMERIC(12,3) NOT NULL,
+      created_at      TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+      created_by      INTEGER,
+      created_by_name TEXT
+    )
+  `);
+  await pool.query('CREATE INDEX IF NOT EXISTS log_keluar_tgl_idx ON log_keluar (tgl)');
+  await pool.query('CREATE INDEX IF NOT EXISTS log_keluar_masuk_idx ON log_keluar (masuk_id)');
+  await pool.query('CREATE TABLE IF NOT EXISTS log_setting (kunci TEXT PRIMARY KEY, nilai TEXT NOT NULL)');
+  // Saldo awal = stok log di awal pencatatan (Excel SSM Stok Log, saldo awal Januari 2026)
+  await pool.query(
+    `INSERT INTO log_setting (kunci, nilai) VALUES ('saldo_tgl', '2026-01-01'), ('saldo_pcs', '1184.98'), ('saldo_volume', '182.692')
+     ON CONFLICT (kunci) DO NOTHING`
+  );
+  // Desember 2026: Jenis kayu dan panjang log (cm) per No Induk. Data lama dianggap panjang 260 cm (semua log P.260).
+  // Kolom no_nota tidak dipakai lagi di website / export, tapi isinya dibiarkan (tidak dihapus).
+  await pool.query(`
+    ALTER TABLE log_masuk
+      ADD COLUMN IF NOT EXISTS jenis_kayu TEXT,
+      ADD COLUMN IF NOT EXISTS panjang    NUMERIC(6,1) NOT NULL DEFAULT 260
+  `);
+  // Daftar jenis kayu: di Input Stok Log jenis kayu dipilih dari daftar ini (bisa ditambah lewat website)
+  await pool.query(`
+    CREATE TABLE IF NOT EXISTS log_jenis_kayu (
+      id              SERIAL PRIMARY KEY,
+      nama            TEXT NOT NULL,
+      created_at      TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+      created_by_name TEXT
+    )
+  `);
+  await pool.query('CREATE UNIQUE INDEX IF NOT EXISTS log_jenis_kayu_nama_uq ON log_jenis_kayu (upper(nama))');
+  const nJenis = (await pool.query('SELECT COUNT(*)::int AS n FROM log_jenis_kayu')).rows[0].n;
+  if (nJenis === 0) {
+    await pool.query(
+      "INSERT INTO log_jenis_kayu (nama, created_by_name) SELECT unnest($1::text[]), 'Awal' ON CONFLICT DO NOTHING",
+      [['Albazia', 'Jabon', 'Jenitri', 'Sengon', 'Mahoni']]
+    );
+  }
+  // Daftar harga log terbaru (pembanding di Tambah Masuk). Diisi sekali; sesudah itu diubah lewat website.
+  await pool.query("INSERT INTO log_setting (kunci, nilai) VALUES ('harga_log', $1) ON CONFLICT (kunci) DO NOTHING", [JSON.stringify(HARGA_AWAL)]);
+  // Desember 2026: diameter 20 dan 21 - 24 digabung jadi 20 - 24. Rincian lama dipindah sekali (aman diulang:
+  // sesudah dipindah tidak ada lagi nama diameter lama, jadi tidak ada yang berubah).
+  const lama = await pool.query(
+    `SELECT id, rincian FROM log_masuk
+      WHERE rincian @> '[{"b":"21 - 24"}]'::jsonb OR rincian @> '[{"b":"20"}]'::jsonb`
+  );
+  if (lama.rowCount) {
+    const ids = lama.rows.map((r) => r.id);
+    const baru = lama.rows.map((r) => JSON.stringify(normRincian(r.rincian)));
+    await pool.query(
+      `UPDATE log_masuk m SET rincian = v.r::jsonb
+         FROM (SELECT unnest($1::int[]) AS id, unnest($2::text[]) AS r) v
+        WHERE m.id = v.id`,
+      [ids, baru]
+    );
+    console.log(`Inventory Log: ${lama.rowCount} No Induk dipindah ke diameter 20 - 24.`);
+  }
+  // Daftar alamat pemasok: di Input Stok Log alamat hanya bisa dipilih dari daftar ini (tambah lewat tombol "Tambah Alamat").
+  // Isi awal = semua alamat di Excel SSM Rekap Volume 2026 + alamat yang sudah tercatat di log_masuk (hanya sekali, saat tabel masih kosong).
+  await pool.query(`
+    CREATE TABLE IF NOT EXISTS log_alamat (
+      id              SERIAL PRIMARY KEY,
+      nama            TEXT NOT NULL,
+      created_at      TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+      created_by_name TEXT
+    )
+  `);
+  await pool.query('CREATE UNIQUE INDEX IF NOT EXISTS log_alamat_nama_uq ON log_alamat (upper(nama))');
+  const nAlamat = (await pool.query('SELECT COUNT(*)::int AS n FROM log_alamat')).rows[0].n;
+  if (nAlamat === 0) {
+    await pool.query(
+      `INSERT INTO log_alamat (nama, created_by_name)
+       SELECT DISTINCT x, 'Excel Rekap Volume' FROM (
+         SELECT unnest($1::text[]) AS x
+         UNION SELECT upper(btrim(regexp_replace(alamat, '\\s+', ' ', 'g'))) FROM log_masuk WHERE btrim(COALESCE(alamat, '')) <> ''
+       ) a
+       ON CONFLICT DO NOTHING`,
+      [LOG_ALAMAT_AWAL]
+    );
+  }
+}
+
 module.exports = {
-  ensureAuditColumns, ensureUserColumns, ensureGudangTables, ensureTransaksiTables, ensurePeriodeTables, ensureAktivitasTable,
+  ensureLogTables, ensureAuditColumns, ensureUserColumns, ensureGudangTables, ensureTransaksiTables, ensurePeriodeTables, ensureAktivitasTable,
+  ensurePlyVeneerTables, DEFAULT_GRADES,
 };

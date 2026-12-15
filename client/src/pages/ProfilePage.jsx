@@ -2,14 +2,16 @@ import { useEffect, useRef, useState } from 'react';
 import { useLocation, useOutletContext } from 'react-router-dom';
 import {
   UserCircle2, KeyRound, ShieldCheck, Settings2, CheckCircle2, XCircle,
-  Clock, CalendarDays, Save, Loader2, Camera, Trash2,
+  Clock, CalendarDays, Save, Loader2, Camera, Trash2, Palette,
 } from 'lucide-react';
 import { rolesOf, accessOf, defaultHome, ROLE_DESC } from '../lib/roles';
 import { apiJson, ROLE_LABEL, HOME_PREF_KEY } from '../lib/api';
 import { confirmDialog } from '../lib/confirm';
 import Avatar from '../components/Avatar';
+import GifAvatarPreview, { GIF_MAX_BYTES } from '../components/GifAvatarPreview';
 import PhotoCropper from '../components/PhotoCropper';
 import { toast } from '../lib/toast';
+import { openTheme, themeLabel, useTheme } from '../lib/theme';
 import PasswordInput, { StrengthMeter } from '../components/PasswordInput';
 import ProfileActivity from '../components/ProfileActivity';
 import PermissionList from '../components/PermissionList';
@@ -29,7 +31,12 @@ const HOME_OPTIONS = [
   { value: '/master-gudang', label: 'Master Gudang', show: (a) => a.canMasterGudang },
   { value: '/transaksi-masuk', label: 'Transaksi Masuk', show: (a) => a.masukCreate },
   { value: '/transaksi-keluar', label: 'Transaksi Keluar', show: (a) => a.keluarCreate },
-  { value: '/laporan-gudang', label: 'Laporan Gudang', show: (a) => a.canLaporanGudang },
+  { value: '/laporan-gudang', label: 'Laporan Gudang SPBP', show: (a) => a.canLaporanGudang },
+  { value: '/stok-plywood', label: 'Input Stok Plywood', show: (a) => a.plywoodPage },
+  { value: '/stok-veneer', label: 'Input Stok Veneer', show: (a) => a.veneerPage },
+  { value: '/laporan-stok-ply-veneer', label: 'Laporan Stok Ply & Veneer', show: (a) => a.canLaporanPlyVeneer },
+  { value: '/input-stok-log', label: 'Input Stok Log', show: (a) => a.logPage },
+  { value: '/laporan-stok-log', label: 'Laporan Stok Log', show: (a) => a.canLaporanLog },
   { value: '/users', label: 'Manajemen User', show: (a) => a.canManageUsers },
 ];
 
@@ -60,6 +67,7 @@ export default function ProfilePage() {
   // Foto profil
   const fileRef = useRef(null);
   const [cropFile, setCropFile] = useState(null);
+  const [gifFile, setGifFile] = useState(null); // GIF bergerak: tanpa potong, dipakai apa adanya
   const [removingPhoto, setRemovingPhoto] = useState(false);
 
   const pickPhoto = (e) => {
@@ -67,7 +75,15 @@ export default function ProfilePage() {
     e.target.value = ''; // supaya file yang sama bisa dipilih lagi
     if (!f) return;
     if (!f.type.startsWith('image/')) {
-      toast.error('Bukan file gambar', 'Pilih foto berformat JPG atau PNG.');
+      toast.error('Bukan file gambar', 'Pilih foto berformat JPG, PNG, atau GIF.');
+      return;
+    }
+    if (f.type === 'image/gif') {
+      if (f.size > GIF_MAX_BYTES) {
+        toast.error('GIF terlalu besar', `Ukuran GIF ini ${(f.size / 1024 / 1024).toFixed(1)} MB. Maksimal 1 MB — pilih GIF yang lebih kecil / lebih pendek.`);
+        return;
+      }
+      setGifFile(f);
       return;
     }
     if (f.size > 15 * 1024 * 1024) {
@@ -83,6 +99,7 @@ export default function ProfilePage() {
       onUserUpdate?.({ avatar: data.avatar });
       setInfo((p) => (p ? { ...p, user: { ...p.user, avatar: data.avatar } } : p));
       setCropFile(null);
+      setGifFile(null);
       toast.success('Foto profil diperbarui');
     } catch (err) {
       toast.error('Gagal menyimpan foto', err.message);
@@ -187,6 +204,7 @@ export default function ProfilePage() {
   };
 
   const u = info?.user;
+  const { theme } = useTheme();
 
   return (
     <div className="page-scroll profile-page">
@@ -316,9 +334,27 @@ export default function ProfilePage() {
               </select>
               <div className="field-hint">Disimpan di perangkat ini saja.</div>
             </div>
+            <div className="form-field" style={{ marginBottom: 0 }}>
+              <span className="pf-label">Tema tampilan</span>
+              <div className="pf-theme">
+                <span>{themeLabel(theme)}</span>
+                <button type="button" className="btn btn-secondary btn-sm" onClick={openTheme}><Palette size={14} /> Ubah Tema</button>
+              </div>
+              <div className="field-hint">Tersimpan di akun, jadi sama di HP dan PC.</div>
+            </div>
           </div>
         </div>
       </div>
+
+      {gifFile && (
+        <GifAvatarPreview
+          file={gifFile}
+          name={displayName}
+          onCancel={() => setGifFile(null)}
+          onSave={savePhoto}
+          onError={(msg) => { setGifFile(null); toast.error('GIF tidak bisa dipakai', msg); }}
+        />
+      )}
 
       {cropFile && (
         <PhotoCropper

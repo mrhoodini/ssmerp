@@ -9,6 +9,7 @@
 // 3) Menu samping memakai findEditDraftId() supaya klik menu membawa user kembali ke edit
 //    yang tertunda (?edit=ID), bukan ke form kosong.
 import { useEffect, useSyncExternalStore } from 'react';
+import { confirmDialog } from './confirm';
 
 const PREFIX = 'ssmerp_editdraft_';
 
@@ -74,7 +75,7 @@ export function findEditDraftId(type) {
 // Draft input baru disimpan halaman dengan key `${prefix}<tanggal>_<shift>`.
 // Semua tulis/hapus lewat saveNewDraft / clearNewDraft supaya menu samping langsung ikut berubah
 // (tidak perlu pindah halaman dulu) dan tanda kuning hanya muncul kalau draft benar-benar berisi data.
-const NEW_DRAFT_PREFIXES = ['ssmerp_draft_produksi_', 'ssmerp_draft_wip_', 'ssmerp_draft_gudang_masuk_', 'ssmerp_draft_gudang_keluar_'];
+const NEW_DRAFT_PREFIXES = ['ssmerp_draft_produksi_', 'ssmerp_draft_wip_', 'ssmerp_draft_gudang_masuk_', 'ssmerp_draft_gudang_keluar_', 'ssmerp_draft_plyveneer_', 'ssmerp_draft_stoklog_'];
 const SKIP_TOP = new Set(['tanggal', 'shift', 'catatan']);
 
 // true kalau ada isian bermakna (teks tidak kosong / angka > 0). tanggal, shift & catatan tidak dihitung.
@@ -174,6 +175,35 @@ export function purgeEmptyDrafts() {
   } catch {
     // abaikan
   }
+}
+
+// Teks " (diketik Senin, 14 Des 15.20)" untuk banner "isian dipulihkan". ts = savedTs dari draft.
+export function fmtDraftTime(ts) {
+  const n = typeof ts === 'number' ? ts : 0;
+  if (n < 1e11) return ''; // tidak ada waktu tersimpan
+  const d = new Date(n);
+  const today = new Date();
+  const sameDay = d.toDateString() === today.toDateString();
+  const jam = d.toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' });
+  return sameDay
+    ? ` (diketik hari ini ${jam})`
+    : ` (diketik ${d.toLocaleDateString('id-ID', { weekday: 'long', day: 'numeric', month: 'short' })} ${jam})`;
+}
+
+// Tutup form edit: kalau ada perubahan yang belum disimpan, tanya dulu supaya isian tidak hilang karena salah klik.
+// Pemakaian: const close = () => guardClose(dirty, onClose);
+export async function guardClose(isDirty, onClose) {
+  if (isDirty) {
+    const ok = await confirmDialog({
+      title: 'Tutup tanpa menyimpan?',
+      message: 'Perubahan yang sudah diketik di form ini belum disimpan dan akan hilang.',
+      confirmText: 'Tutup tanpa simpan',
+      cancelText: 'Lanjut mengisi',
+      danger: true,
+    });
+    if (!ok) return;
+  }
+  onClose();
 }
 
 // ---- status dirty (dibaca AppLayout) ----

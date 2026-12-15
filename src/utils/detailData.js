@@ -446,7 +446,7 @@ function buildProduksi(f) {
     rows: [
       { label: 'Total Lem', text: totalLem ? `${fmt2(totalLem)} Kg` : '', sum: { v: totalLem, unit: 'Kg' } },
       { label: 'Jumlah Core (otomatis)', text: coreGs ? `${fmtPcs(coreGs)} Pcs` : '', sum: { v: coreGs, unit: 'Pcs' } },
-      { label: 'Berat Labur', text: labur ? `${fmt2(labur)} Gr/Sft` : '' },
+      { label: 'Berat Labur', text: labur ? `${fmt2(labur)} Gr/Sft` : '', per: { num: (totalLem * 1000) / LUAS_CORE_SFT, den: coreGs, unit: 'Gr/Sft' } },
     ],
   }], { total: false }));
 

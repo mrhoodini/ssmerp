@@ -182,16 +182,26 @@ const changePassword = async (req, res) => {
 
 // Foto profil: browser sudah memotong & mengecilkan gambar (±320 px). Server hanya menerima
 // data URL JPEG/PNG/WEBP yang kecil, supaya database tidak membengkak.
-const AVATAR_RE = /^data:image\/(jpeg|png|webp);base64,[A-Za-z0-9+/]+=*$/;
-const AVATAR_MAX = 400 * 1024; // panjang teks maksimal (±300 KB gambar)
+const AVATAR_RE = /^data:image\/(jpeg|png|webp|gif);base64,[A-Za-z0-9+/]+=*$/;
+const AVATAR_MAX = 400 * 1024; // panjang teks maksimal (±300 KB gambar) — JPG/PNG hasil potong di browser
+// GIF bergerak disimpan apa adanya (tidak bisa dikecilkan tanpa menghilangkan animasi): maksimal ±1 MB
+const AVATAR_GIF_MAX = Math.ceil((1024 * 1024 * 4) / 3) + 64;
+const isRealGif = (image) => {
+  const head = Buffer.from(image.slice(image.indexOf(',') + 1, image.indexOf(',') + 13), 'base64').toString('latin1');
+  return head.startsWith('GIF87a') || head.startsWith('GIF89a');
+};
 
 const updateAvatar = async (req, res) => {
   const image = typeof req.body?.image === 'string' ? req.body.image : '';
   if (!image || !AVATAR_RE.test(image)) {
-    return res.status(400).json({ message: 'Format foto tidak didukung. Gunakan JPG atau PNG.' });
+    return res.status(400).json({ message: 'Format foto tidak didukung. Gunakan JPG, PNG, atau GIF.' });
   }
-  if (image.length > AVATAR_MAX) {
-    return res.status(413).json({ message: 'Ukuran foto terlalu besar.' });
+  const gif = image.startsWith('data:image/gif;');
+  if (gif && !isRealGif(image)) {
+    return res.status(400).json({ message: 'File ini bukan GIF yang valid.' });
+  }
+  if (image.length > (gif ? AVATAR_GIF_MAX : AVATAR_MAX)) {
+    return res.status(413).json({ message: gif ? 'Ukuran GIF terlalu besar (maksimal 1 MB).' : 'Ukuran foto terlalu besar.' });
   }
   try {
     await pool.query('UPDATE users SET avatar = $1 WHERE id = $2', [image, req.user.id]);
@@ -260,4 +270,46 @@ const logout = async (req, res) => {
   return res.status(204).end();
 };
 
-module.exports = { login, getMe, updateMe, changePassword, updateAvatar, deleteAvatar, heartbeat, logout, nowToSecond };
+// Tema tampilan milik user (dipakai bersama di HP & PC). Bentuknya sama dengan cleanTheme() di client/src/lib/theme.js.
+// null = tampilan bawaan. Hanya isi yang dikenal yang disimpan.
+const THEME_HEX = /^#[0-9a-f]{6}$/i;
+function parseTheme(raw) {
+  if (raw === null) return { theme: null };
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return { error: 'Data tema tidak valid.' };
+  const { mode, palette, satu, custom } = raw;
+  if (!['light', 'dark', 'auto'].includes(mode)) return { error: 'Mode tema tidak dikenal.' };
+  if (typeof palette !== 'string' || !/^[a-z]{2,16}$/.test(palette)) return { error: 'Warna tema tidak dikenal.' };
+  const theme = { mode, palette, satu: satu === true, custom: null };
+  if (custom !== null && custom !== undefined) {
+    const warna = [custom.accent, custom.sidebar, custom.bg];
+    if (!warna.every((v) => typeof v === 'string' && THEME_HEX.test(v))) return { error: 'Kode warna tidak valid.' };
+    const [accent, sidebar, bg] = warna.map((v) => v.toLowerCase());
+    theme.custom = { accent, sidebar, bg };
+  }
+  if (palette === 'custom' && !theme.custom) return { error: 'Warna buatan sendiri belum diisi.' };
+  return { theme };
+}
+
+const getTheme = async (req, res) => {
+  try {
+    const r = await pool.query('SELECT theme FROM users WHERE id = $1', [req.user.id]);
+    return res.json({ theme: r.rows[0]?.theme || null });
+  } catch (error) {
+    console.error('getTheme error:', error);
+    return res.status(500).json({ message: 'Gagal mengambil tema.' });
+  }
+};
+
+const updateTheme = async (req, res) => {
+  const { theme, error } = parseTheme(req.body?.theme);
+  if (error) return res.status(400).json({ message: error });
+  try {
+    await pool.query('UPDATE users SET theme = $2 WHERE id = $1', [req.user.id, theme && JSON.stringify(theme)]);
+    return res.json({ theme });
+  } catch (err) {
+    console.error('updateTheme error:', err);
+    return res.status(500).json({ message: 'Gagal menyimpan tema.' });
+  }
+};
+
+module.exports = { login, getMe, updateMe, changePassword, updateAvatar, deleteAvatar, heartbeat, logout, nowToSecond, getTheme, updateTheme };

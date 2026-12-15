@@ -26,9 +26,9 @@ const isExpr = (t) => /[+-]/.test(String(t).replace(/^-/, ''));
 const btn = {
   minWidth: '34px',
   height: '30px',
-  border: '1px solid #9ca3af',
+  border: '1px solid var(--bd-strong, #9ca3af)',
   borderRadius: '6px',
-  background: '#fff',
+  background: 'var(--surface, #fff)',
   fontSize: '16px',
   fontWeight: 700,
   cursor: 'pointer',
@@ -90,7 +90,7 @@ export default function CalcInput({ value, onValue, className, style, placeholde
           style={{
             position: 'absolute', left: 0, top: '100%', zIndex: 20, marginTop: '2px',
             display: 'flex', alignItems: 'center', gap: '6px', padding: '4px 6px',
-            background: '#ffffff', border: '1px solid #d1d5db', borderRadius: '8px',
+            background: 'var(--surface, #ffffff)', border: '1px solid var(--bd-strong, #d1d5db)', borderRadius: '8px',
             boxShadow: '0 4px 12px rgba(0,0,0,0.12)', whiteSpace: 'nowrap',
           }}
         >
@@ -99,7 +99,7 @@ export default function CalcInput({ value, onValue, className, style, placeholde
             <button type="button" style={btn} title="Kurang" onMouseDown={(e) => e.preventDefault()} onClick={() => append('-')}>−</button>
           )}
           {result !== null && (
-            <span style={{ fontSize: '13px', fontWeight: 700, color: '#178A43' }}>= {result.toLocaleString('id-ID', { maximumFractionDigits: 6 })}</span>
+            <span style={{ fontSize: '13px', fontWeight: 700, color: 'var(--tx-brand, #178A43)' }}>= {result.toLocaleString('id-ID', { maximumFractionDigits: 6 })}</span>
           )}
         </div>
       )}

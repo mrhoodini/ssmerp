@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState, useCallback, useRef } from 'react';
-import { Link, useLocation, useNavigate } from 'react-router-dom';
+import { useLocation, useNavigate } from 'react-router-dom';
 import {
   Download, Loader2, Shield, Eye, Pencil, Trash2, X, PackagePlus, PackageMinus, FileText, Layers, Boxes, CalendarRange,
   Printer,
@@ -12,6 +12,7 @@ import { toast } from '../lib/toast';
 import { confirmDialog } from '../lib/confirm';
 import GudangDayModal from './GudangDayModal';
 import GudangSummary from './GudangSummary';
+import PeriodFilter from '../components/PeriodFilter';
 
 const lastDay = (y, m) => new Date(y, m, 0).getDate();
 const HARI = ['Minggu', 'Senin', 'Selasa', 'Rabu', 'Kamis', 'Jumat', 'Sabtu'];
@@ -348,7 +349,7 @@ export default function LaporanGudangPage() {
           <div className="empty-state">
             <Shield size={35} />
             <h3>Akses Ditolak</h3>
-            <p>Laporan Gudang hanya untuk role gudang (Masuk, Keluar, Finance, Master Gudang), Manager, dan Admin.</p>
+            <p>Laporan Gudang SPBP hanya untuk role gudang (Masuk, Keluar, Finance, Master Gudang), Manager, dan Admin.</p>
           </div>
         </div>
       </div>
@@ -378,12 +379,10 @@ export default function LaporanGudangPage() {
     <div className="page-scroll users-page gd-page gd-laporan">
       <div className="welcome-section">
         <div>
-          <h1>Laporan Gudang</h1>
+          <h1>Laporan Gudang SPBP</h1>
           <p>Transaksi masuk, transaksi keluar, dan summary stok gudang SPBP.</p>
         </div>
         <div className="head-actions">
-          {access.masukCreate && <Link to="/transaksi-masuk" className="btn btn-secondary"><PackagePlus size={15} /> Input Masuk</Link>}
-          {access.keluarCreate && <Link to="/transaksi-keluar" className="btn btn-secondary"><PackageMinus size={15} /> Input Keluar</Link>}
         </div>
       </div>
 
@@ -411,33 +410,7 @@ export default function LaporanGudangPage() {
           </div>
         </div>
 
-        <div className="gd-filter-row">
-          <div className="gd-seg sm" role="tablist" aria-label="Periode">
-            {[['harian', 'Harian'], ['custom', 'Custom'], ['bulanan', 'Bulanan'], ['tahunan', 'Tahunan']].map(([id, label]) => (
-              <button key={id} type="button" role="tab" aria-selected={mode === id} className={mode === id ? 'on' : ''} onClick={() => changeMode(id)}>{label}</button>
-            ))}
-          </div>
-          <div className="gd-dates">
-            {mode === 'harian' && <input className="input" type="date" aria-label="Tanggal" value={dateFrom} onChange={(e) => { setDateFrom(e.target.value); setDateTo(e.target.value); }} />}
-            {mode === 'custom' && (
-              <>
-                <input className="input" type="date" aria-label="Dari tanggal" value={dateFrom} onChange={(e) => setDateFrom(e.target.value)} />
-                <span className="gd-dash">–</span>
-                <input className="input" type="date" aria-label="Sampai tanggal" value={dateTo} onChange={(e) => setDateTo(e.target.value)} />
-              </>
-            )}
-            {mode === 'bulanan' && <input className="input" type="month" aria-label="Bulan" value={monthVal} onChange={(e) => applyMonth(e.target.value)} />}
-            {mode === 'tahunan' && <input className="input gd-year" type="number" min="2000" max="2100" aria-label="Tahun" value={yearVal} onChange={(e) => applyYear(Number(e.target.value))} />}
-          </div>
-          {(mode === 'harian' || mode === 'custom') && (
-            <div className="gd-presets">
-              {presets.filter((p) => p.mode === mode).map((p) => (
-                <button key={p.id} type="button" className={`chip ${activePreset === p.id ? 'active' : ''}`} onClick={() => { setDateFrom(p.from); setDateTo(p.to); }}>{p.label}</button>
-              ))}
-            </div>
-          )}
-          <span className="gd-range"><CalendarRange size={14} /> {rangeLabel}</span>
-        </div>
+        <PeriodFilter period={{ mode, changeMode, dateFrom, setDateFrom, dateTo, setDateTo, monthVal, applyMonth, yearVal, applyYear, presets, activePreset, rangeFrom, rangeTo }} />
       </div>
 
       {loadErr && (
