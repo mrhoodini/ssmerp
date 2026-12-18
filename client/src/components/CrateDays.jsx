@@ -17,6 +17,8 @@ export default function CrateDays({
   const [tgl, setTgl] = useState(initial.tanggal || '');
   const [grade, setGrade] = useState('');
   const [kayu, setKayu] = useState('');
+  const [asal, setAsal] = useState('');
+  const [tujuan, setTujuan] = useState('');
   const [tebal, setTebal] = useState('');
   const [kategori, setKategori] = useState(initial.kategori || '');
   const [dup, setDup] = useState(Boolean(initial.dup));
@@ -31,11 +33,11 @@ export default function CrateDays({
 
   const stokSaja = status === 'stok';
   const saringStok = stokSaja || gabung; // filter umur & nomor dobel hanya mengenai crate yang masih di gudang
-  const saring = { q, tgl, grade, kayu, tebal, kategori: saringStok ? kategori : '', dup: saringStok && dup ? '1' : '' };
+  const saring = { q, tgl, grade, kayu, asal: ASAL[jenis] ? asal : '', tujuan: status === 'stok' ? '' : tujuan, tebal, kategori: saringStok ? kategori : '', dup: saringStok && dup ? '1' : '' };
   const filtered = Object.values(saring).some(Boolean);
   const isi = Object.entries({ status, ...saring }).filter(([, v]) => v);
   const query = new URLSearchParams([...isi, ['sort', sort]]).toString();
-  const resetFilters = () => { setQInput(''); setQ(''); setTgl(''); setGrade(''); setKayu(''); setTebal(''); setKategori(''); setDup(false); };
+  const resetFilters = () => { setQInput(''); setQ(''); setTgl(''); setGrade(''); setKayu(''); setAsal(''); setTujuan(''); setTebal(''); setKategori(''); setDup(false); };
 
   // Crate Stok diubah oleh canEdit; crate yang sudah keluar (Out) hanya oleh canEditOut (Manager / Owner / Admin)
   const canRow = (r) => (r.status === 'Out' ? canEditOut : canEdit);
@@ -146,6 +148,18 @@ export default function CrateDays({
             <select className="input" value={kayu} onChange={(e) => setKayu(e.target.value)} aria-label="Filter jenis kayu">
               <option value="">Semua jenis kayu</option>
               {kayuList.map((k) => <option key={k} value={k}>{k}</option>)}
+            </select>
+          )}
+          {ASAL[jenis] && (
+            <select className="input" value={asal} onChange={(e) => setAsal(e.target.value)} aria-label="Filter diterima dari">
+              <option value="">Semua asal (diterima dari)</option>
+              {Object.entries(ASAL[jenis]).map(([k, v]) => <option key={k} value={k}>Dari {v}</option>)}
+            </select>
+          )}
+          {status !== 'stok' && (
+            <select className="input" value={tujuan} onChange={(e) => setTujuan(e.target.value)} aria-label="Filter keluar untuk">
+              <option value="">Semua tujuan keluar</option>
+              {Object.entries(TUJUAN[jenis]).map(([k, v]) => <option key={k} value={k}>Keluar ke {v}</option>)}
             </select>
           )}
           <select className="input" value={tebal} onChange={(e) => setTebal(e.target.value)} aria-label="Filter tebal">

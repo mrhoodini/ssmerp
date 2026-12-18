@@ -14,7 +14,7 @@ const JENIS = ['basah', 'kering', 'jadi'];
 const JENIS_LABEL = { basah: 'Core Basah', kering: 'Core Kering', jadi: 'Core Jadi' };
 const PANJANG = { '4X4': 1220, '4X8': 2440 };
 const UKURAN = { basah: ['4X4', '4X8'], kering: ['4X4', '4X8'], jadi: ['4X8'] };
-const GRADE_JADI = ['Core Lokal', 'Core Ekspor', 'Core Jadi'];
+const GRADE_JADI = ['Core Lokal', 'Core Ekspor'];
 const TEBAL = [1.8, 2.7]; // pilihan yang selalu muncul; tebal lain tetap bisa diketik
 
 // Nomor crate "75 B11" = nomor 75, huruf jenis, bulan 11. "75b11" / "75 B 11" dirapikan jadi bentuk yang sama.

@@ -5,7 +5,7 @@ export const CORE_INFO = {
   kering: { label: 'Core Kering', huruf: 'K', contoh: '75 K12', ukuran: ['4X4', '4X8'] },
   jadi: { label: 'Core Jadi', huruf: 'J', contoh: '75', ukuran: ['4X8'] }, // selalu 4x8
 };
-export const GRADE_JADI = ['Core Lokal', 'Core Ekspor', 'Core Jadi'];
+export const GRADE_JADI = ['Core Lokal', 'Core Ekspor'];
 export const PANJANG = { '4X4': 1220, '4X8': 2440 };
 export const ukuranTeks = (u) => String(u || '').replace('X', ' x '); // 4X8 -> 4 x 8
 

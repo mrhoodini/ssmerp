@@ -189,6 +189,8 @@ function crateFilter(query, jenis) {
   else if (validDate(tgl)) add(`${kolomTgl} = ?::date`, tgl);
   if (query.grade) add('lower(grade) = lower(?)', String(query.grade));
   if (query.kayu) add('lower(jenis_kayu) = lower(?)', String(query.kayu));
+  if (query.asal && ASAL[jenis] && Object.hasOwn(ASAL[jenis], String(query.asal))) add('asal = ?', String(query.asal)); // diterima dari (Plywood)
+  if (query.tujuan && Object.hasOwn(TUJUAN[jenis], String(query.tujuan))) add('tujuan_keluar = ?', String(query.tujuan)); // keluar untuk
   if (query.tebal) {
     const t = Number(query.tebal);
     if (Number.isFinite(t)) add('tebal = ?', t);

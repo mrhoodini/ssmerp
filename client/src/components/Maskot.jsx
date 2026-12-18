@@ -110,13 +110,6 @@ function GoldDefs() {
         <feComposite in="spec" in2="shape" operator="in" result="shine" />
         <feComposite in="metal" in2="shine" operator="arithmetic" k1="0" k2="1" k3="0.7" k4="0" />
       </filter>
-      {/* Wajah & pipi: tetap berwarna (mudah dibaca), hanya tepinya dihaluskan */}
-      <filter id="mk-smooth" filterUnits="userSpaceOnUse" x="-14" y="-16" width="48" height="44" colorInterpolationFilters="sRGB">
-        <feGaussianBlur in="SourceGraphic" stdDeviation="0.35" />
-        <feComponentTransfer>
-          <feFuncA type="linear" slope="6" intercept="-2" />
-        </feComponentTransfer>
-      </filter>
       <linearGradient id="mk-dia-g" x1="0" y1="0" x2="1" y2="1">
         <stop offset="0" stopColor="#ffffff" />
         <stop offset="0.45" stopColor="#c8efff" />
@@ -137,6 +130,50 @@ function Diamond() {
     </g>
   );
 }
+
+// Wajah kayu emas: digambar halus (bukan piksel yang dikaburkan) dan diberi jarak, supaya mata tidak pernah
+// menyatu dengan mulut. Mata melirik lebih sedikit saat emas (lihat --eye di CSS).
+const GOLD_EYE_STEP = 0.6;
+const stroke = (d, color = PAL.k, w = 0.55) => (
+  <path d={d} fill="none" stroke={color} strokeWidth={w} strokeLinecap="round" strokeLinejoin="round" />
+);
+const pair = (draw) => <>{draw(7, 'l')}{draw(13, 'r')}</>; // x tengah mata kiri & kanan
+const GOLD_FACE = new Map()
+  // Mata
+  .set(A.EYES, pair((x, k) => (
+    <g key={k}>
+      <ellipse cx={x} cy="10" rx="0.95" ry="1.05" fill={PAL.k} />
+      <circle cx={x + 0.38} cy="9.55" r="0.36" fill={PAL.e} />
+    </g>
+  )))
+  .set(A.EYES_SHUT, pair((x, k) => <g key={k}>{stroke(`M${x - 0.85} 10.2Q${x} 11 ${x + 0.85} 10.2`)}</g>))
+  .set(A.EYES_SLEEPY, pair((x, k) => (
+    <g key={k}>
+      <path d={`M${x - 0.95} 10A0.95 1.05 0 0 0 ${x + 0.95} 10Z`} fill={PAL.k} />
+      <circle cx={x + 0.4} cy="10.4" r="0.24" fill={PAL.e} />
+      {stroke(`M${x - 1.05} 9.95H${x + 1.05}`, PAL.d, 0.45)}
+    </g>
+  )))
+  .set(A.EYES_OUCH, <>{stroke('M6.2 8.4L7.6 9.5L6.2 10.6', PAL.k, 0.6)}{stroke('M13.8 8.4L12.4 9.5L13.8 10.6', PAL.k, 0.6)}</>)
+  .set(A.EYES_HAPPY, <>{stroke('M6.3 10.6Q7.5 8.7 8.7 10.6', PAL.k, 0.6)}{stroke('M11.3 10.6Q12.5 8.7 13.7 10.6', PAL.k, 0.6)}</>)
+  .set(A.EYES_DIZZY, <>{stroke('M6.4 8.4L8.6 10.6M8.6 8.4L6.4 10.6')}{stroke('M11.4 8.4L13.6 10.6M13.6 8.4L11.4 10.6')}</>)
+  // Alis
+  .set(A.BROW_A, stroke('M6.1 8.2H7.9M12.1 8.2H13.9'))
+  .set(A.BROW_B, stroke('M5.4 7.3L7.9 8.4M14.6 7.3L12.1 8.4', PAL.k, 0.6))
+  .set(A.BROW_W, stroke('M6.1 8.4L7.9 7.4M13.9 8.4L12.1 7.4'))
+  // Mulut (bagian atasnya paling tinggi di y 12,4; mata yang melirik ke bawah paling rendah di y 11,65)
+  .set(A.SMILE, stroke('M8.7 12.7Q10 14.3 11.3 12.7', PAL.m, 0.6))
+  .set(A.FLAT, stroke('M8.7 13.1H11.3', PAL.m, 0.6))
+  .set(A.FROWN, stroke('M8.7 13.7Q10 12.3 11.3 13.7', PAL.m, 0.6))
+  .set(A.GRIT, <><rect x="8.3" y="12.4" width="3.4" height="1.7" rx="0.55" fill={PAL.m} /><rect x="8.85" y="12.75" width="2.3" height="0.62" rx="0.2" fill={PAL.t} /></>)
+  .set(A.WAVY, stroke('M8.5 13.1Q9 12.5 9.5 13.1T10.5 13.1T11.5 13.1', PAL.m))
+  .set(A.MOUTH_O, <ellipse cx="10" cy="13.3" rx="0.8" ry="0.9" fill={PAL.m} />)
+  .set(A.HAPPY, <path d="M8.4 12.55H11.6Q11.55 14.4 10 14.4Q8.45 14.4 8.4 12.55Z" fill={PAL.m} />)
+  .set(A.YAWN, <ellipse cx="10" cy="13.4" rx="1.1" ry="1.35" fill={PAL.m} />)
+  .set(A.SNORE, <ellipse cx="10" cy="13.1" rx="0.65" ry="0.45" fill={PAL.m} />)
+  // Pipi
+  .set(A.BLUSH, <><ellipse cx="6" cy="11.7" rx="1" ry="0.5" fill={PAL.p} /><ellipse cx="14" cy="11.7" rx="1" ry="0.5" fill={PAL.p} /></>)
+  .set(A.BLUSH_BIG, <><ellipse cx="5.8" cy="12" rx="1.35" ry="0.75" fill={PAL.p} /><ellipse cx="14.2" cy="12" rx="1.35" ry="0.75" fill={PAL.p} /></>);
 
 export default function Maskot({ path }) {
   const on = useMaskotOn();
@@ -1117,12 +1154,21 @@ function MaskotBody({ path }) {
               <Layer d={A.BODY} />
               <path className="mk-tint" fill="#ff2a1a" style={{ opacity: TINTS[anger] || 0 }} d={A.TINT} />
             </g>
-            <g filter={gold ? 'url(#mk-smooth)' : undefined}>
-              <Layer d={blush} />
-              <g className="mk-eyes" style={{ transform: `translate(${eyeX}px, ${eyeY}px)` }}><Layer d={eyes} /></g>
-              {brow && <Layer d={brow} />}
-              <Layer d={mouth} />
-            </g>
+            {gold ? (
+              <g className="mk-face-gold">
+                {GOLD_FACE.get(blush)}
+                <g className="mk-eyes" style={{ transform: `translate(${eyeX * GOLD_EYE_STEP}px, ${eyeY * GOLD_EYE_STEP}px)` }}>{GOLD_FACE.get(eyes)}</g>
+                {brow && GOLD_FACE.get(brow)}
+                {GOLD_FACE.get(mouth)}
+              </g>
+            ) : (
+              <>
+                <Layer d={blush} />
+                <g className="mk-eyes" style={{ transform: `translate(${eyeX}px, ${eyeY}px)` }}><Layer d={eyes} /></g>
+                {brow && <Layer d={brow} />}
+                <Layer d={mouth} />
+              </>
+            )}
             <g filter={goldF}>
               <g className="mk-arm-l"><Layer d={A.ARM_L} /></g>
               <g className="mk-arm-r"><Layer d={A.ARM_R} /></g>
