@@ -10,11 +10,24 @@
 //
 // "Posisi per tanggal" (asOf): crate dihitung ada kalau Tgl Produksi <= tanggal itu (atau kosong), dan
 // berstatus Out kalau Tgl Keluar <= tanggal itu. Dengan tanggal = hari ini hasilnya sama persis dengan Excel.
+//
+// Crate dari tombol "Stok Awal" (kolom stok_awal terisi) dihitung ada sejak tanggal 1 bulan saat diinput, apa pun
+// tanggal produksinya, dan masuk hitungan stok awal, bukan penerimaan.
 // ---------------------------------------------------------------------------
 const JENIS = ['plywood', 'veneer'];
 const JENIS_LABEL = { plywood: 'Plywood', veneer: 'Veneer' };
 const LEBAR_MM = 1220;
 const PANJANG_MM = 2440;
+
+// Asal crate saat masuk gudang, dan tujuan saat dikeluarkan (pilihannya beda per jenis). Veneer selalu dari produksi.
+const ASAL = {
+  plywood: { produksi: 'Produksi', rework: 'Rework', retur: 'Retur' },
+  veneer: { produksi: 'Produksi' },
+};
+const TUJUAN = {
+  plywood: { rework: 'Rework', alas: 'ALAS', jual: 'Jual' },
+  veneer: { produksi: 'Produksi', jual: 'Jual' },
+};
 
 const AGING_CATS = [
   { key: '0 - 30 Hari', max: 30, desc: 'Fast Moving / Stok Baru' },
@@ -29,10 +42,11 @@ const num = (v) => {
   return Number.isFinite(n) ? n : 0;
 };
 
-function kubikasi(tebal, isi) {
+// panjang = 2440 (4x8) kecuali Veneer Core 4x4 (1220), lihat utils/veneerCore.js
+function kubikasi(tebal, isi, panjang = PANJANG_MM) {
   const t = num(tebal);
   const q = num(isi);
-  return (t * q * LEBAR_MM * PANJANG_MM) / 1e9;
+  return (t * q * LEBAR_MM * panjang) / 1e9;
 }
 
 // 'YYYY-MM-DD' -> nomor hari (UTC, tanpa pengaruh zona waktu)
@@ -56,23 +70,58 @@ function todayYmd() {
 function enrich(row, asOf = todayYmd()) {
   const out = Boolean(row.tgl_keluar) && row.tgl_keluar <= asOf;
   let aging = null;
-  if (row.tgl_produksi) aging = (out ? dayNum(row.tgl_keluar) : dayNum(asOf)) - dayNum(row.tgl_produksi);
+  if (row.tgl_produksi) aging = out ? dayNum(row.tgl_keluar) - dayNum(row.tgl_produksi) : Math.max(0, dayNum(asOf) - dayNum(row.tgl_produksi));
   return {
     ...row,
     tebal: num(row.tebal),
     isi: num(row.isi),
-    kubikasi: kubikasi(row.tebal, row.isi),
+    kubikasi: kubikasi(row.tebal, row.isi, row.panjang),
     status: out ? 'Out' : 'Stok',
     aging,
     kategori: kategoriOf(aging),
   };
 }
 
-// Crate yang sudah ada pada tanggal asOf (Tgl Produksi kosong dianggap sudah ada)
-const existsAt = (row, asOf) => !row.tgl_produksi || row.tgl_produksi <= asOf;
+// Tanggal crate mulai dihitung; '' = Tgl Produksi kosong (dianggap sudah ada dari dulu)
+const masukOf = (row) => row.stok_awal || row.tgl_produksi || '';
+// Crate yang sudah ada pada tanggal asOf
+const existsAt = (row, asOf) => masukOf(row) <= asOf;
 
-// Ringkasan Stok & Aging. rows = semua crate satu jenis (mentah dari DB), grades = daftar grade (urut).
-function summarize(rows, grades, asOf = todayYmd()) {
+// Tanggal 1 di bulan yang sama
+const awalBulan = (ymd) => `${ymd.slice(0, 7)}-01`;
+
+// Apakah satu crate termasuk stok awal / stok akhir periode from..to. null = belum masuk atau sudah keluar sebelum periode.
+// Bukan stok awal = diterima di periode itu (tglMasuk); bukan stok akhir = dikeluarkan di periode itu (tglKeluar).
+function posisiCrate(r, from, to) {
+  const masuk = masukOf(r);
+  if (masuk > to) return null;
+  // Data lama ada yang tgl keluarnya sebelum tgl produksi -> dihitung keluar di hari masuknya
+  const keluar = r.tgl_keluar && r.tgl_keluar < masuk ? masuk : r.tgl_keluar;
+  if (keluar && keluar < from) return null;
+  const awal = Boolean(r.stok_awal) || masuk < from;
+  const akhir = !(keluar && keluar <= to);
+  return { awal, akhir, tglMasuk: awal ? null : masuk, tglKeluar: akhir ? null : keluar };
+}
+
+// Stok awal & stok akhir periode from..to (from selalu tanggal 1, jadi stok awal = stok akhir bulan sebelumnya):
+//   Stok Akhir = Stok Awal + Penerimaan - Pengeluaran   (= posisi stok per `to`)
+// rows = semua crate satu jenis (mentah dari DB).
+function mutasiStok(rows, from, to) {
+  const h = { from, to };
+  ['awal', 'masuk', 'keluar', 'akhir'].forEach((k) => { h[k] = { crate: 0, pcs: 0, m3: 0 }; });
+  const tambah = (k, r) => { h[k].crate += 1; h[k].pcs += num(r.isi); h[k].m3 += kubikasi(r.tebal, r.isi, r.panjang); };
+  rows.forEach((r) => {
+    const p = posisiCrate(r, from, to);
+    if (!p) return;
+    tambah(p.awal ? 'awal' : 'masuk', r);
+    tambah(p.akhir ? 'akhir' : 'keluar', r);
+  });
+  return h;
+}
+
+// Ringkasan Stok & Aging. rows = semua crate satu jenis (mentah dari DB), grades = daftar grade (urut),
+// kayuList = nama jenis kayu (urut; kosong untuk Veneer).
+function summarize(rows, grades, asOf = todayYmd(), kayuList = []) {
   const list = rows.filter((r) => existsAt(r, asOf)).map((r) => enrich(r, asOf));
   const stok = list.filter((r) => r.status === 'Stok');
   const sum = (arr, k) => arr.reduce((a, r) => a + r[k], 0);
@@ -90,6 +139,16 @@ function summarize(rows, grades, asOf = todayYmd()) {
     const g = stok.filter((r) => String(r.grade).toLowerCase() === nama.toLowerCase());
     return { grade: nama, crate: g.length, pcs: sum(g, 'isi'), m3: sum(g, 'kubikasi') };
   });
+
+  // Per jenis kayu (Plywood saja)
+  const kayu = [...kayuList];
+  stok.forEach((r) => { if (r.jenis_kayu && !kayu.includes(r.jenis_kayu)) kayu.push(r.jenis_kayu); });
+  const perKayu = kayuList.length
+    ? [...kayu, ...(stok.some((r) => !r.jenis_kayu) ? [null] : [])].map((k) => {
+      const g = stok.filter((r) => (r.jenis_kayu || null) === k);
+      return { kayu: k || 'Belum diisi', crate: g.length, pcs: sum(g, 'isi'), m3: sum(g, 'kubikasi') };
+    })
+    : [];
 
   const perAging = AGING_CATS.map((c) => {
     const g = stok.filter((r) => r.kategori === c.key);
@@ -121,6 +180,7 @@ function summarize(rows, grades, asOf = todayYmd()) {
     totalM3Stok: sum(stok, 'kubikasi'),
     totalCrateOut: list.length - stok.length,
     perGrade,
+    perKayu,
     perAging,
     rataUmur: ages.length ? Math.round(ages.reduce((a, b) => a + b, 0) / ages.length) : null,
     umurTertua: ages.length ? Math.max(...ages) : null,
@@ -132,6 +192,6 @@ function summarize(rows, grades, asOf = todayYmd()) {
 }
 
 module.exports = {
-  JENIS, JENIS_LABEL, AGING_CATS, NO_TGL_CAT, LEBAR_MM, PANJANG_MM,
-  kubikasi, kategoriOf, enrich, existsAt, summarize, todayYmd, dayNum,
+  JENIS, JENIS_LABEL, ASAL, TUJUAN, AGING_CATS, NO_TGL_CAT, LEBAR_MM, PANJANG_MM,
+  kubikasi, kategoriOf, enrich, existsAt, summarize, posisiCrate, mutasiStok, awalBulan, todayYmd, dayNum,
 };

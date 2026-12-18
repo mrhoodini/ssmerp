@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
-import { Plus, Tags, Truck, Layers, SquareStack, Boxes, PackageCheck, Clock, Lock, AlertTriangle,
+import { Plus, Tags, Truck, Layers, SquareStack, Boxes, PackageCheck, Clock, Lock, AlertTriangle, TreePine, Flag,
 } from 'lucide-react';
 import { apiJson, getSessionUser } from '../lib/api';
 import { toast } from '../lib/toast';
@@ -9,10 +9,11 @@ import { useLiveDoing } from '../lib/liveActivity';
 import { hasDraft, useDraftTick } from '../lib/unsavedGuard';
 import { JENIS_INFO, fmtInt, fmtM3, draftKeyFor } from '../lib/plyVeneer';
 import CrateDays from '../components/CrateDays';
+import MutasiStok from '../components/MutasiStok';
 import { fmtTanggal } from '../lib/gudang';
 import { AddCratesModal, EditHariModal, KeluarModal, GradeModal } from '../components/PlyVeneerModals';
 
-// Halaman Input Stok Plywood / Input Stok Veneer (sheet "Data Stok" di Excel masing-masing).
+// Halaman Input Stok Plywood / Input Stok Veneer F/B (sheet "Data Stok" di Excel masing-masing).
 export default function StokPlyVeneerPage({ jenis }) {
   const info = JENIS_INFO[jenis];
   const user = getSessionUser();
@@ -24,9 +25,11 @@ export default function StokPlyVeneerPage({ jenis }) {
   const [loadErr, setLoadErr] = useState('');
   const [reloadKey, setReloadKey] = useState(0);
   const [adding, setAdding] = useState(false);
+  const [stokAwal, setStokAwal] = useState(false);
   const [editHari, setEditHari] = useState(null); // { tanggal, perKeluar, disaring, qs }
   const [keluarRows, setKeluarRows] = useState(null);
   const [showGrade, setShowGrade] = useState(false);
+  const [showKayu, setShowKayu] = useState(false);
 
   // Dibuka dari lonceng aktivitas: crate langsung dicari
   const [initial, setInitial] = useState(() => location.state?.plyVeneer || {});
@@ -56,19 +59,22 @@ export default function StokPlyVeneerPage({ jenis }) {
   };
 
   const pendingDraft = hasDraft(draftKeyFor(jenis, user?.id));
+  const pendingAwal = hasDraft(draftKeyFor(jenis, user?.id, true));
   const perms = meta?.permissions || {};
 
   useLiveDoing(
     adding ? `Menambah crate ${info.label}`
+      : stokAwal ? `Mengisi Stok Awal ${info.label}`
       : editHari ? `Mengedit crate ${info.label} ${editHari.tanggal ? fmtTanggal(editHari.tanggal) : ''}`
         : keluarRows ? `Mengeluarkan crate ${info.label}`
-          : showGrade ? `Mengelola grade ${info.label}` : null,
+          : showGrade ? `Mengelola grade ${info.label}`
+            : showKayu ? 'Mengelola jenis kayu' : null,
   );
 
   const handleDelete = async (row) => {
     const ok = await confirmDialog({
       title: 'Hapus crate?',
-      message: `Crate ${row.no_crate} (${row.grade}, ${fmtInt(row.isi)} pcs) dihapus dari data stok. Kalau crate ini hanya sudah keluar, pakai "Keluarkan" saja, jangan dihapus.`,
+      message: `Crate ${row.no_crate} (${row.grade}, ${fmtInt(row.isi)} pcs) dihapus dari data stok. Kalau crate ini hanya sudah keluar, centang lalu pakai "Keluarkan" saja, jangan dihapus.`,
       confirmText: 'Hapus',
       danger: true,
     });
@@ -115,13 +121,24 @@ export default function StokPlyVeneerPage({ jenis }) {
           )}
         </div>
         <div className="head-actions">
+          {perms.canStokAwal && (
+            <button type="button" className="btn btn-secondary pv-add-btn" onClick={() => setStokAwal(true)} disabled={!meta}>
+              <Flag size={15} /> Stok Awal
+              {pendingAwal && <span className="edit-pending-dot" title="Ada isian Stok Awal yang belum disimpan" />}
+            </button>
+          )}
           {perms.canEdit && (
             <>
               <button type="button" className="btn btn-secondary" onClick={() => setShowGrade(true)} disabled={!meta}>
                 <Tags size={15} /> Kelola Grade
               </button>
+              {jenis === 'plywood' && (
+                <button type="button" className="btn btn-secondary" onClick={() => setShowKayu(true)} disabled={!meta}>
+                  <TreePine size={15} /> Kelola Jenis Kayu
+                </button>
+              )}
               <button type="button" className="btn btn-secondary" onClick={() => setKeluarRows([])} disabled={!meta}>
-                <Truck size={15} /> Keluarkan Crate
+                <Truck size={15} /> Keluarkan lewat Nomor
               </button>
             </>
           )}
@@ -155,6 +172,9 @@ export default function StokPlyVeneerPage({ jenis }) {
         <div><span className={`u-stat-icon ${c?.stok_kritis ? 'off' : ''}`}><Clock size={18} /></span><b>{c ? fmtInt(c.stok_kritis) : '—'}</b><small>Stok &gt; 60 hari</small></div>
       </div>
 
+      <h2 className="pv-mutasi-title">Stok awal &amp; stok akhir bulan ini</h2>
+      <MutasiStok m={meta?.mutasi} />
+
       <div className="content-card card-pad">
         <div className="card-title" style={{ marginBottom: 10 }}><Icon size={18} /> Data Stok {info.label}
           {c && <span className="pv-title-sub">{fmtInt(c.stok)} di gudang · {fmtInt(c.out)} sudah keluar</span>}
@@ -164,6 +184,7 @@ export default function StokPlyVeneerPage({ jenis }) {
             key={tableKey}
             jenis={jenis}
             grades={meta.grades.map((g) => g.nama)}
+            kayuList={meta.jenisKayu || []}
             tebalList={meta.tebalList}
             reloadKey={reloadKey}
             initial={initial}
@@ -181,6 +202,10 @@ export default function StokPlyVeneerPage({ jenis }) {
         <AddCratesModal jenis={jenis} meta={meta} userId={user?.id} onClose={() => setAdding(false)}
           onSaved={() => { setAdding(false); refreshAll(); }} />
       )}
+      {stokAwal && meta && (
+        <AddCratesModal awal jenis={jenis} meta={meta} userId={user?.id} onClose={() => setStokAwal(false)}
+          onSaved={() => { setStokAwal(false); refreshAll(); }} />
+      )}
       {editHari && meta && (
         <EditHariModal jenis={jenis} meta={meta} hari={editHari} onClose={() => setEditHari(null)}
           onSaved={() => { setEditHari(null); refreshAll(); }} />
@@ -191,6 +216,9 @@ export default function StokPlyVeneerPage({ jenis }) {
       )}
       {showGrade && meta && (
         <GradeModal jenis={jenis} grades={meta.grades} onClose={() => setShowGrade(false)} onChanged={() => { loadMeta(); setReloadKey((k) => k + 1); }} />
+      )}
+      {showKayu && meta && (
+        <GradeModal tipe="kayu" jenis={jenis} grades={meta.kayu || []} onClose={() => setShowKayu(false)} onChanged={() => { loadMeta(); setReloadKey((k) => k + 1); }} />
       )}
     </div>
   );

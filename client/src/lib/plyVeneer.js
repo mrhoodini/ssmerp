@@ -8,12 +8,23 @@ export const JENIS_INFO = {
     keluarWord: 'terkirim',
   },
   veneer: {
-    label: 'Veneer',
+    label: 'Veneer F/B',
     page: '/stok-veneer',
-    title: 'Input Stok Veneer',
-    desc: 'Catat crate Veneer yang masuk gudang dan isi tanggal keluarnya saat crate dipakai / dijual. Kubikasi, status, dan umur stok dihitung otomatis.',
+    title: 'Input Stok Veneer F/B',
+    desc: 'Catat crate Veneer face / back yang masuk dari produksi dan isi tanggal keluarnya saat crate dipakai produksi / dijual. Kubikasi, status, dan umur stok dihitung otomatis.',
     keluarWord: 'terpakai',
   },
+};
+
+// Asal crate saat masuk, dan tujuan saat dikeluarkan (sama dengan server: src/utils/plyVeneer.js).
+// Veneer selalu dari produksi -> tidak ada pilihan asal.
+export const ASAL = {
+  plywood: { produksi: 'Produksi', rework: 'Rework', retur: 'Retur' },
+  veneer: null,
+};
+export const TUJUAN = {
+  plywood: { rework: 'Rework', alas: 'ALAS', jual: 'Jual' },
+  veneer: { produksi: 'Produksi', jual: 'Jual' },
 };
 
 export const AGING_CATS = [
@@ -54,5 +65,5 @@ export function nextCrateNo(prev) {
   return `${m[1]}${n}${m[3]}`;
 }
 
-// Draft "Tambah crate" yang belum disimpan (per jenis & user)
-export const draftKeyFor = (jenis, userId) => `ssmerp_draft_plyveneer_${jenis}_u${userId || 'x'}_`;
+// Draft "Tambah crate" / "Stok Awal" yang belum disimpan (per jenis & user)
+export const draftKeyFor = (jenis, userId, awal = false) => `ssmerp_draft_plyveneer_${awal ? 'awal_' : ''}${jenis}_u${userId || 'x'}_`;

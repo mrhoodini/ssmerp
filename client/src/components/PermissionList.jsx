@@ -20,9 +20,13 @@ const PERMS = [
   { label: 'Melihat harga & total nilai keluar di Laporan Gudang SPBP', ok: (a) => a.viewHarga },
   { label: 'Input & kelola stok Plywood', ok: (a) => a.plywoodPage },
   { label: 'Input & kelola stok Veneer', ok: (a) => a.veneerPage },
+  { label: 'Input & kelola stok Veneer Core (basah, kering, jadi)', ok: (a) => a.corePage },
+  { label: 'Memakai tombol Stok Awal Plywood / Veneer F/B / Veneer Core (ganti semua data)', ok: (a) => a.canStokAwal },
   { label: 'Melihat & export Laporan Stok Ply & Veneer', ok: (a) => a.canLaporanPlyVeneer },
   { label: 'Input Stok Log (masuk, keluar, jual)', ok: (a) => a.logPage },
   { label: 'Melihat & export Laporan Stok Log', ok: (a) => a.canLaporanLog },
+  { label: 'Input kehadiran, data karyawan & pengaturan HRD', ok: (a) => a.hrdEdit },
+  { label: 'Melihat & export Laporan HRD (termasuk upah)', ok: (a) => a.hrdPage },
   { label: 'Mengelola akun user', ok: (a) => a.canManageUsers },
 ];
 

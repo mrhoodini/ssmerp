@@ -10,6 +10,9 @@
     "seed:transaksi": "node src/scripts/importTransaksiGudang.js",
     "seed:ply-veneer": "node src/scripts/importStokPlyVeneer.js",
     "seed:log": "node src/scripts/importStokLog.js",
+    "seed:hrd": "node src/scripts/importHrd.js",
+    "seed:hrd-profil": "node src/scripts/importHrdProfil.js",
+    "seed:borongan": "node src/scripts/importBorongan.js",
     "seed:rekap": "node src/scripts/importRekapVolume.js"
   },
   "keywords": [],

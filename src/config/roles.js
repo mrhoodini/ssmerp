@@ -16,7 +16,9 @@ const ALL_ROLES = [
   'user_admin',
   'stok_plywood',
   'stok_veneer',
+  'stok_awal',
   'stok_log',
+  'hrd',
 ];
 
 const ROLE_LABEL = {
@@ -32,11 +34,16 @@ const ROLE_LABEL = {
   user_admin: 'Manajemen User',
   stok_plywood: 'Stok Plywood',
   stok_veneer: 'Stok Veneer',
+  stok_awal: 'Stok Awal Ply & Veneer',
   stok_log: 'Stok Log',
+  hrd: 'HRD',
 };
 
 // Role yang TIDAK boleh diberikan / dikelola oleh owner (hanya admin)
 const ADMIN_ONLY_ROLES = ['admin', 'owner'];
+// Role yang hanya boleh DIBERIKAN / DICABUT oleh admin. Akun pemiliknya tetap boleh dikelola owner & Manajemen User
+// (reset password, role lain, dst.) selama role ini tidak berubah.
+const ADMIN_GRANT_ROLES = ['stok_awal'];
 
 // Daftar role milik user (selalu array; mendukung baris lama yang hanya punya kolom `role`)
 function rolesOf(user) {
@@ -70,6 +77,10 @@ function canAssignRoles(actor, roles) {
   if (mine.includes('owner') || mine.includes('user_admin')) return roles.every((r) => !ADMIN_ONLY_ROLES.includes(r));
   return false;
 }
+
+// true = perubahan role ini menyentuh role khusus admin padahal pelakunya bukan admin
+const changesAdminGrant = (actor, before, after) =>
+  !isAdmin(rolesOf(actor)) && ADMIN_GRANT_ROLES.some((r) => before.includes(r) !== after.includes(r));
 
 // Hak akses Master Gudang:
 //  - master_gudang  : lihat & ubah semua kolom KECUALI harga (harga disembunyikan)
@@ -116,14 +127,16 @@ function transaksiPerms(user) {
   };
 }
 
-// Hak akses Inventory Ply & Veneer (Input Stok Plywood, Input Stok Veneer, Laporan Stok Ply & Veneer):
-//  stok_plywood / stok_veneer : input, edit, keluarkan, hapus crate + kelola grade untuk jenisnya sendiri;
-//                               melihat & export Laporan Stok Ply & Veneer (kedua jenis, tidak ada harga)
+// Hak akses Inventory Ply & Veneer (Input Stok Plywood, Input Stok Veneer F/B, Input Stok Veneer Core, Laporan Stok Ply & Veneer):
+//  stok_plywood / stok_veneer : input, edit, keluarkan, hapus crate + kelola grade untuk jenisnya sendiri (stok_veneer =
+//                               Veneer F/B dan Veneer Core, termasuk kelola supplier Core); melihat & export Laporan Stok Ply & Veneer (semua jenis, tidak ada harga)
 //  admin                      : semuanya
 //  owner                      : seperti admin, TETAPI tidak menambah crate baru (halaman input)
 //  manager                    : melihat & export laporan; satu-satunya (selain admin / owner) yang boleh mengubah
 //                               crate yang SUDAH KELUAR (Out): Batal keluar, Edit, Hapus. Role stok_plywood /
 //                               stok_veneer tidak punya akses itu.
+//  stok_awal                  : tombol "Stok Awal" (hapus semua crate satu jenis lalu ganti dengan isian baru) di halaman
+//                               input yang memang boleh ia buka. Tanpa role ini tombolnya hanya ada untuk admin.
 function plyVeneerPerms(user) {
   const r = rolesOf(user);
   const adm = isAdmin(r);
@@ -133,13 +146,16 @@ function plyVeneerPerms(user) {
     canEdit: full || r.includes(role), // edit / keluarkan / hapus crate + kelola grade
     canCreate: adm || r.includes(role), // tambah crate baru
     canEditOut: full || r.includes('manager'), // aksi pada crate yang sudah keluar (Out)
+    canStokAwal: adm || (r.includes('stok_awal') && (full || r.includes('manager') || r.includes(role))),
   });
   const plywood = one('stok_plywood');
   const veneer = one('stok_veneer');
+  const core = one('stok_veneer'); // Veneer Core basah, kering & jadi (role yang sama dengan Veneer F/B)
   const laporan = see || r.includes('stok_plywood') || r.includes('stok_veneer');
   return {
     plywood: { ...plywood, canView: laporan },
     veneer: { ...veneer, canView: laporan },
+    core: { ...core, canView: laporan },
     laporan,
   };
 }
@@ -162,14 +178,32 @@ function logPerms(user) {
   };
 }
 
+// Hak akses HRD (Kehadiran per departemen, Laporan HRD, Pengaturan HRD):
+//  hrd     : semuanya (input kehadiran, data karyawan, pengaturan, laporan)
+//  admin   : semuanya
+//  owner   : seperti admin, TETAPI tidak mengisi kehadiran tanggal baru (hanya mengoreksi yang sudah diisi)
+//  manager : hanya melihat & export
+//  Buku gaji yang sudah ditutup hanya bisa dibuka lagi oleh admin.
+function hrdPerms(user) {
+  const r = rolesOf(user);
+  const adm = isAdmin(r);
+  const full = adm || r.includes('owner') || r.includes('hrd');
+  return {
+    canView: seesAll(r) || r.includes('hrd'),
+    canEdit: full, // koreksi kehadiran, data karyawan, pengaturan
+    canCreate: adm || r.includes('hrd'), // isi kehadiran baru
+    canBukaLagi: adm, // membuka lagi buku gaji yang sudah ditutup
+  };
+}
+
 // Dashboard (ringkasan produksi): tidak untuk user yang HANYA punya role gudang operasional
 // (master_gudang / gudang_in / gudang_out) atau Manajemen User — mereka langsung ke halaman kerjanya.
-const NO_DASHBOARD_ROLES = ['master_gudang', 'gudang_in', 'gudang_out', 'user_admin', 'stok_plywood', 'stok_veneer', 'stok_log'];
+const NO_DASHBOARD_ROLES = ['master_gudang', 'gudang_in', 'gudang_out', 'user_admin', 'stok_plywood', 'stok_veneer', 'stok_awal', 'stok_log', 'hrd'];
 function canViewDashboard(user) {
   return rolesOf(user).some((r) => !NO_DASHBOARD_ROLES.includes(r));
 }
 
 module.exports = {
-  ALL_ROLES, ROLE_LABEL, ADMIN_ONLY_ROLES, USER_MANAGER_ROLES, rolesOf, hasAnyRole, canAssignRoles, canManageUsers,
-  masterPerms, transaksiPerms, plyVeneerPerms, logPerms, canViewDashboard,
+  ALL_ROLES, ROLE_LABEL, ADMIN_ONLY_ROLES, USER_MANAGER_ROLES, rolesOf, hasAnyRole, canAssignRoles, changesAdminGrant, canManageUsers,
+  masterPerms, transaksiPerms, plyVeneerPerms, logPerms, hrdPerms, canViewDashboard,
 };

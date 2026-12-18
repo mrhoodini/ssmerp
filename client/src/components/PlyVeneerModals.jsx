@@ -1,6 +1,6 @@
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
-  Plus, Save, Loader2, X, Trash2, Truck, AlertTriangle, Search, ArrowUp, ArrowDown, Pencil, Tags, Info, RotateCcw, Undo2, Lock, CalendarDays, ChevronDown,
+  Plus, Save, Loader2, X, Trash2, Truck, AlertTriangle, Search, ArrowUp, ArrowDown, Pencil, Tags, Info, RotateCcw, Undo2, Lock, CalendarDays, ChevronDown, Factory, Wrench, PackageX, Layers, ShoppingCart, CheckCircle2,
 } from 'lucide-react';
 import { apiJson } from '../lib/api';
 import { toast } from '../lib/toast';
@@ -8,7 +8,7 @@ import { confirmDialog } from '../lib/confirm';
 import { fmtTanggal } from '../lib/gudang';
 import DateQuick from './DateQuick';
 import { saveNewDraft, clearNewDraft, useRegisterUnsaved, fmtDraftTime, guardClose } from '../lib/unsavedGuard';
-import { JENIS_INFO, kubikasi, fmtInt, fmtM3, fmtTebal, normNo, nextCrateNo, draftKeyFor, splitCrateNos } from '../lib/plyVeneer';
+import { JENIS_INFO, kubikasi, fmtInt, fmtM3, fmtTebal, normNo, nextCrateNo, draftKeyFor, splitCrateNos, ASAL, TUJUAN } from '../lib/plyVeneer';
 
 const fmtWaktu = (v) => {
   const d = new Date(v);
@@ -16,7 +16,7 @@ const fmtWaktu = (v) => {
 };
 
 // Pesan konfirmasi nomor crate dobel (jawaban 409 dari server)
-function dupMessage(dup) {
+export function dupMessage(dup) {
   const lines = [];
   if (dup?.inForm?.length) lines.push(`Dobel di isian ini: ${dup.inForm.join(', ')}.`);
   if (dup?.inStok?.length) {
@@ -26,13 +26,13 @@ function dupMessage(dup) {
   return `${lines.join(' ')} Tetap simpan?`;
 }
 
-export function ModalShell({ title, desc, onClose, busy, wide = true, children, className = '' }) {
+export function ModalShell({ title, desc, onClose, busy, wide = true, children, className = '', closeText = 'Tutup' }) {
   return (
     <div className="modal-backdrop" role="presentation" onMouseDown={() => !busy && onClose()}>
       <div className={`modal-card ${wide ? 'modal-wide' : ''} ${className}`} role="dialog" aria-modal="true" aria-label={title} onMouseDown={(e) => e.stopPropagation()}>
         <div className="mg-modal-head pv-modal-head">
           <div className="modal-title">{title}</div>
-          <button type="button" className="btn btn-secondary btn-sm" onClick={onClose} disabled={busy}><X size={14} /> Tutup</button>
+          <button type="button" className="btn btn-secondary btn-sm" onClick={onClose} disabled={busy}><X size={14} /> {closeText}</button>
         </div>
         {desc && <p className="modal-desc">{desc}</p>}
         {children}
@@ -41,21 +41,92 @@ export function ModalShell({ title, desc, onClose, busy, wide = true, children, 
   );
 }
 
+// Pilihan asal / tujuan crate: tombol besar, satu yang dipilih
+const IKON_PILIHAN = { produksi: Factory, rework: Wrench, retur: PackageX, alas: Layers, jual: ShoppingCart };
+function Pilihan({ label, options, value, onChange }) {
+  return (
+    <div className="pv-choice" role="group" aria-label={label}>
+      {Object.entries(options).map(([v, text]) => {
+        const Icon = value === v ? CheckCircle2 : IKON_PILIHAN[v];
+        return (
+          <button key={v} type="button" className={value === v ? 'on' : ''} aria-pressed={value === v} onClick={() => onChange(v)}>
+            <Icon size={18} /> {text}
+          </button>
+        );
+      })}
+    </div>
+  );
+}
+
 // ---------------------------------------------------------------------------
-// Tambah crate (banyak baris sekaligus, seperti mengisi sheet Data Stok)
+// Tambah crate (banyak baris sekaligus, seperti mengisi sheet Data Stok).
+// awal = tombol "Stok Awal": isian yang sama, tapi saat disimpan SEMUA crate jenis ini di database dihapus & diganti.
 // ---------------------------------------------------------------------------
 let rowSeq = 0;
 const rowFilled = (r) => Boolean(normNo(r.no_crate) || r.tebal || r.grade || r.isi || String(r.keterangan || '').trim());
 const newRow = (base = {}) => ({
   key: (rowSeq += 1),
-  no_crate: '', tgl_produksi: '', tebal: '', grade: '', isi: '', keterangan: '',
+  no_crate: '', tgl_produksi: '', tebal: '', grade: '', jenis_kayu: '', isi: '', keterangan: '',
   ...base,
 });
 
-export function AddCratesModal({ jenis, meta, userId, onClose, onSaved }) {
+// Satu baris isian. memo: saat Stok Awal berisi ratusan crate, mengetik hanya merender ulang baris itu.
+const AddRow = memo(function AddRow({ no, r, salah, inStok, dupForm, jenis, grades, kayu, today, onSet, onRemove }) {
+  return (
+    <tr className={salah ? 'pv-row-err' : ''} data-key={r.key}>
+      <td className="pv-idx">{no}</td>
+      <td data-label="Nomor Crate">
+        <input className="input" value={r.no_crate} maxLength={40} autoFocus={no === 1}
+          onChange={(e) => onSet(r.key, 'no_crate', e.target.value.toUpperCase())} placeholder="mis. 27150" aria-label={`Nomor crate baris ${no}`} />
+        {(inStok || dupForm) && (
+          <small className="pv-warn"><AlertTriangle size={12} />
+            {dupForm ? 'Dobel di isian ini' : `Sudah ada di stok (${inStok.map((x) => fmtTanggal(x.tgl_produksi)).join(', ')})`}
+          </small>
+        )}
+      </td>
+      <td data-label="Tgl Produksi">
+        <input type="date" className="input" max={today} value={r.tgl_produksi} onChange={(e) => onSet(r.key, 'tgl_produksi', e.target.value)} aria-label={`Tanggal produksi baris ${no}`} />
+      </td>
+      <td data-label="Tebal (mm)">
+        <input className="input" inputMode="decimal" list={`pv-tebal-${jenis}`} value={r.tebal} maxLength={6}
+          onChange={(e) => onSet(r.key, 'tebal', e.target.value.replace(/[^\d.,]/g, ''))} placeholder="mm" aria-label={`Tebal baris ${no}`} />
+      </td>
+      {kayu.length > 0 && (
+        <td data-label="Jenis Kayu">
+          <select className="input" value={r.jenis_kayu} onChange={(e) => onSet(r.key, 'jenis_kayu', e.target.value)} aria-label={`Jenis kayu baris ${no}`}>
+            <option value="">— pilih —</option>
+            {kayu.map((k) => <option key={k} value={k}>{k}</option>)}
+          </select>
+        </td>
+      )}
+      <td data-label="Grade">
+        <select className="input" value={r.grade} onChange={(e) => onSet(r.key, 'grade', e.target.value)} aria-label={`Grade baris ${no}`}>
+          <option value="">— pilih —</option>
+          {grades.map((g) => <option key={g} value={g}>{g}</option>)}
+        </select>
+      </td>
+      <td data-label="Isi (pcs)">
+        <input className="input" inputMode="numeric" value={r.isi} maxLength={8}
+          onChange={(e) => onSet(r.key, 'isi', e.target.value.replace(/\D/g, ''))} aria-label={`Isi baris ${no}`} />
+      </td>
+      <td data-label="Kubikasi (m³)" className="num pv-m3">{r.tebal && r.isi ? fmtM3(kubikasi(r.tebal, r.isi)) : '-'}</td>
+      <td data-label="Keterangan">
+        <input className="input" value={r.keterangan} maxLength={200} onChange={(e) => onSet(r.key, 'keterangan', e.target.value)} placeholder="opsional" aria-label={`Keterangan baris ${no}`} />
+      </td>
+      <td className="pv-row-del">
+        <button type="button" className="btn btn-sm u-del" onClick={() => onRemove(r.key)} aria-label={`Hapus baris ${no}`}><Trash2 size={14} /> Hapus</button>
+      </td>
+    </tr>
+  );
+});
+
+export function AddCratesModal({ jenis, meta, userId, awal = false, onClose, onSaved }) {
   const info = JENIS_INFO[jenis];
-  const draftKey = draftKeyFor(jenis, userId);
-  const grades = meta.grades.map((g) => g.nama);
+  const draftKey = draftKeyFor(jenis, userId, awal);
+  const grades = useMemo(() => meta.grades.map((g) => g.nama), [meta.grades]);
+  const kayu = useMemo(() => meta.jenisKayu || [], [meta.jenisKayu]); // hanya Plywood
+  const pilihanAsal = ASAL[jenis]; // Veneer selalu dari produksi -> tidak ditanya
+  const tglAwal = awal ? '' : meta.today; // stok awal: tanggal produksi tiap crate berbeda, harus diisi sendiri
   // Isian yang belum disimpan dari sesi sebelumnya (dibaca sekali saat dibuka). Hanya isian yang diketik user sendiri,
   // tidak ada nilai yang diisi otomatis oleh sistem.
   const [draft] = useState(() => {
@@ -67,11 +138,12 @@ export function AddCratesModal({ jenis, meta, userId, onClose, onSaved }) {
     }
   });
   const [restored, setRestored] = useState(draft ? draft.savedTs || true : false);
-  const [rows, setRows] = useState(() => (draft ? draft.rows.map((r) => newRow(r)) : [newRow({ tgl_produksi: meta.today })]));
+  const [rows, setRows] = useState(() => (draft ? draft.rows.map((r) => newRow(r)) : [newRow({ tgl_produksi: tglAwal })]));
   const [saving, setSaving] = useState(false);
   const [err, setErr] = useState({ msg: '', row: -1 });
   const [stokMatch, setStokMatch] = useState({}); // NO -> [crate di stok]
-  const firstRef = useRef(null);
+  const [asal, setAsal] = useState(draft?.asal || ''); // diterima dari mana (berlaku untuk semua baris)
+  const wrapRef = useRef(null);
 
   const filled = rows.filter(rowFilled);
   const dirty = filled.length > 0;
@@ -84,15 +156,16 @@ export function AddCratesModal({ jenis, meta, userId, onClose, onSaved }) {
         saveNewDraft(draftKey, {
           form: { isi: filled.map((r) => [r.no_crate, r.tebal, r.grade, r.isi, r.keterangan].join('|')).join(';') },
           rows: rows.map(({ key, ...r }) => r),
+          asal,
         });
       } else clearNewDraft(draftKey);
     }, 400);
     return () => clearTimeout(t);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [rows, dirty, draftKey]);
+  }, [rows, dirty, draftKey, asal]);
 
-  // Cek nomor crate yang sudah ada di stok (sambil mengetik)
-  const nosKey = [...new Set(rows.map((r) => normNo(r.no_crate)).filter(Boolean))].join(',');
+  // Cek nomor crate yang sudah ada di stok (sambil mengetik). Stok Awal: data lama akan dihapus, jadi tidak perlu.
+  const nosKey = awal ? '' : [...new Set(rows.map((r) => normNo(r.no_crate)).filter(Boolean))].join(',');
   useEffect(() => {
     if (!nosKey) { setStokMatch({}); return undefined; }
     let alive = true;
@@ -115,33 +188,40 @@ export function AddCratesModal({ jenis, meta, userId, onClose, onSaved }) {
     return c;
   }, [rows]);
 
-  const setField = (i, field, value) => {
+  const setField = useCallback((key, field, value) => {
     setErr({ msg: '', row: -1 });
-    setRows((prev) => prev.map((r, idx) => {
-      if (idx !== i) return r;
-      const next = { ...r, [field]: value };
-      return next;
-    }));
-  };
+    setRows((prev) => prev.map((r) => (r.key === key ? { ...r, [field]: value } : r)));
+  }, []);
 
   const addRows = (n) => setRows((prev) => {
     const out = [...prev];
     for (let k = 0; k < n; k += 1) {
       const last = out[out.length - 1] || {};
       out.push(newRow({
-        no_crate: nextCrateNo(last.no_crate), tgl_produksi: last.tgl_produksi || meta.today,
+        no_crate: awal ? '' : nextCrateNo(last.no_crate), tgl_produksi: last.tgl_produksi || tglAwal, jenis_kayu: last.jenis_kayu || '',
       }));
     }
     return out;
   });
-  const removeRow = (i) => setRows((prev) => (prev.length === 1 ? [newRow({ tgl_produksi: meta.today })] : prev.filter((_, idx) => idx !== i)));
-  const setAllDates = (v) => setRows((prev) => prev.map((r) => ({ ...r, tgl_produksi: v })));
+  const removeRow = useCallback((key) => setRows((prev) => (prev.length === 1 ? [newRow({ tgl_produksi: tglAwal })] : prev.filter((r) => r.key !== key))), [tglAwal]);
+  // Isi satu kolom untuk semua baris. Stok Awal: kalau barisnya sudah berbeda-beda, tanya dulu supaya ratusan isian tidak tertimpa.
+  const setAll = async (field, nama, v) => {
+    const beda = awal && new Set(rows.filter(rowFilled).map((r) => r[field]).filter(Boolean)).size > 1;
+    if (beda) {
+      const ok = await confirmDialog({ title: `Ganti ${nama} semua baris?`, message: `Baris yang sudah diisi punya ${nama} yang berbeda-beda. Semuanya akan diganti menjadi sama.`, confirmText: 'Ya, ganti semua', danger: true });
+      if (!ok) return;
+    }
+    setRows((prev) => prev.map((r) => ({ ...r, [field]: v })));
+  };
+  const setAllDates = (v) => setAll('tgl_produksi', 'tanggal produksi', v);
+  const setAllKayu = (v) => setAll('jenis_kayu', 'jenis kayu', v);
 
   const discard = async () => {
     const ok = await confirmDialog({ title: 'Buang isian?', message: 'Semua baris yang belum disimpan akan dihapus.', confirmText: 'Buang isian', danger: true });
     if (!ok) return;
     clearNewDraft(draftKey);
-    setRows([newRow({ tgl_produksi: meta.today })]);
+    setRows([newRow({ tgl_produksi: tglAwal })]);
+    setAsal('');
     setRestored(false);
   };
 
@@ -149,6 +229,7 @@ export function AddCratesModal({ jenis, meta, userId, onClose, onSaved }) {
   const totalM3 = filled.reduce((a, r) => a + kubikasi(r.tebal, r.isi), 0);
 
   const check = () => {
+    if (pilihanAsal && !asal) return { msg: 'Pilih dulu crate ini diterima dari mana: Produksi, Rework, atau Retur.', row: -1 };
     for (let i = 0; i < rows.length; i += 1) {
       const r = rows[i];
       if (!rowFilled(r)) continue;
@@ -158,25 +239,32 @@ export function AddCratesModal({ jenis, meta, userId, onClose, onSaved }) {
       if (r.tgl_produksi > meta.today) return bad('tanggal produksi tidak boleh setelah hari ini.');
       if (!(Number(String(r.tebal).replace(',', '.')) > 0)) return bad('tebal (mm) wajib diisi.');
       if (!r.grade) return bad('grade belum dipilih.');
+      if (kayu.length && !kayu.includes(r.jenis_kayu)) return bad('jenis kayu belum dipilih.');
       const isi = Number(r.isi);
       if (!(isi > 0) || !Number.isInteger(isi)) return bad('isi (pcs) harus bilangan bulat lebih dari 0.');
     }
     return null;
   };
 
-  const submit = async (confirmDuplicate = false) => {
-    const problem = check();
-    if (problem) { setErr(problem); return; }
-    if (!filled.length) { setErr({ msg: 'Belum ada baris yang diisi.', row: -1 }); return; }
+  // Baris yang salah digeser ke layar (Stok Awal bisa ratusan baris)
+  const showErr = (e) => {
+    setErr(e);
+    if (e.row >= 0) wrapRef.current?.querySelector(`[data-key="${rows[e.row].key}"]`)?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+  };
+
+  // hapus (Stok Awal) = jumlah crate lama yang disetujui user untuk dihapus; server menolak kalau jumlahnya sudah berubah
+  const submit = async (confirmDuplicate = false, hapus = undefined) => {
     setSaving(true);
     try {
       const body = {
+        asal: pilihanAsal ? asal : undefined,
+        hapus,
         confirmDuplicate,
         rows: filled.map((r) => ({
-          no_crate: r.no_crate, tgl_produksi: r.tgl_produksi, tebal: String(r.tebal).replace(',', '.'), grade: r.grade, isi: r.isi, keterangan: r.keterangan,
+          no_crate: r.no_crate, tgl_produksi: r.tgl_produksi, tebal: String(r.tebal).replace(',', '.'), grade: r.grade, jenis_kayu: r.jenis_kayu, isi: r.isi, keterangan: r.keterangan,
         })),
       };
-      const d = await apiJson(`/api/ply-veneer/${jenis}/crates`, { method: 'POST', body });
+      const d = await apiJson(`/api/ply-veneer/${jenis}/${awal ? 'stok-awal' : 'crates'}`, { method: 'POST', body });
       clearNewDraft(draftKey);
       toast.success('Tersimpan', d.message);
       onSaved(d.jumlah);
@@ -184,17 +272,60 @@ export function AddCratesModal({ jenis, meta, userId, onClose, onSaved }) {
       if (e.status === 409 && e.data?.duplicate && !confirmDuplicate) {
         setSaving(false);
         const ok = await confirmDialog({ title: 'Nomor crate dobel', message: dupMessage(e.data.duplicate), confirmText: 'Tetap simpan' });
-        if (ok) await submit(true);
+        if (ok) await submit(true, hapus);
         return;
       }
-      setErr({ msg: e.message, row: Number.isInteger(e.data?.row) ? rows.indexOf(filled[e.data.row]) : -1 });
+      showErr({ msg: e.message, row: Number.isInteger(e.data?.row) ? rows.indexOf(filled[e.data.row]) : -1 });
     } finally {
       setSaving(false);
     }
   };
 
+  // Stok Awal: tunjukkan dulu berapa crate yang akan dihapus (angka terbaru dari server), baru ganti
+  const simpanAwal = async () => {
+    setSaving(true);
+    let c;
+    try {
+      c = (await apiJson(`/api/ply-veneer/${jenis}/meta`)).counts;
+    } catch (e) {
+      setErr({ msg: e.message, row: -1 });
+      return;
+    } finally {
+      setSaving(false);
+    }
+    const lama = c.stok + c.out;
+    const ok = await confirmDialog({
+      title: `Ganti semua data ${info.label}?`,
+      message: `${lama ? `SEMUA ${fmtInt(lama)} crate ${info.label} yang ada sekarang (${fmtInt(c.stok)} di gudang, ${fmtInt(c.out)} sudah keluar) akan DIHAPUS dan tidak bisa dikembalikan. Gantinya: ` : 'Yang disimpan sebagai Stok Awal: '}${fmtInt(filled.length)} crate di isian ini${pilihanAsal ? `, diterima dari ${pilihanAsal[asal].toUpperCase()}` : ''}.`,
+      confirmText: lama ? 'Ya, hapus & ganti semua' : 'Simpan Stok Awal',
+      danger: lama > 0,
+    });
+    if (ok) await submit(false, lama);
+  };
+
+  // Tombol Simpan: periksa isian, lalu konfirmasi asal crate (Plywood) sebelum dikirim
+  const simpan = async () => {
+    const problem = check();
+    if (problem) { showErr(problem); return; }
+    if (!filled.length) { setErr({ msg: 'Belum ada baris yang diisi.', row: -1 }); return; }
+    if (awal) { await simpanAwal(); return; }
+    if (!pilihanAsal) { await submit(false); return; }
+    const ok = await confirmDialog({
+      title: `Crate dari ${pilihanAsal[asal]}?`,
+      message: `${fmtInt(filled.length)} crate ${info.label} akan dicatat diterima dari ${pilihanAsal[asal].toUpperCase()}. Pastikan sudah benar.`,
+      confirmText: `Ya, dari ${pilihanAsal[asal]}`,
+    });
+    if (ok) await submit(false);
+  };
+
   return (
-    <ModalShell title={`Tambah crate ${info.label}`} onClose={onClose} busy={saving} className="pv-add-modal">
+    <ModalShell title={`${awal ? 'Stok Awal' : 'Tambah crate'} ${info.label}`} onClose={onClose} busy={saving} className="pv-add-modal">
+      {awal && (
+        <div className="alert alert-error pv-awal-note">
+          <AlertTriangle size={18} />
+          <span>Isi <b>semua crate {info.label} yang ada di gudang</b> di sini. Saat disimpan, <b>semua data crate {info.label} yang lama dihapus</b> (termasuk yang sudah keluar) dan diganti dengan isian ini.</span>
+        </div>
+      )}
       <p className="modal-desc">
         Satu baris = satu crate. <b>Kubikasi</b> dihitung otomatis (tebal × isi × 1220 × 2440). Tidak ada isian yang terisi otomatis.
         Yang sudah diketik tersimpan sendiri di browser ini sampai disimpan, jadi tidak hilang kalau halaman ditutup atau pindah menu.
@@ -205,64 +336,43 @@ export function AddCratesModal({ jenis, meta, userId, onClose, onSaved }) {
           <button type="button" className="btn btn-secondary btn-sm" onClick={discard}><Trash2 size={14} /> Buang isian</button>
         </div>
       )}
-      <div className="pv-add-top">
+      {(!awal || pilihanAsal) && <div className="pv-add-top">
+        {pilihanAsal && (
+          <div className="form-field">
+            <label>Diterima dari (untuk semua crate)</label>
+            <Pilihan label="Diterima dari" options={pilihanAsal} value={asal} onChange={(v) => { setAsal(v); setErr({ msg: '', row: -1 }); }} />
+          </div>
+        )}
         <div className="form-field">
           <label htmlFor="pv-all-date">Tgl produksi untuk semua baris</label>
           <input id="pv-all-date" type="date" className="input" max={meta.today} value={rows[0]?.tgl_produksi || ''} onChange={(e) => setAllDates(e.target.value)} />
           <DateQuick value={rows[0]?.tgl_produksi} onPick={setAllDates} />
         </div>
-      </div>
+        {kayu.length > 0 && (
+          <div className="form-field">
+            <label htmlFor="pv-all-kayu">Jenis kayu untuk semua baris</label>
+            <select id="pv-all-kayu" className="input" value={rows.every((r) => r.jenis_kayu === rows[0].jenis_kayu) ? rows[0].jenis_kayu : ''} onChange={(e) => setAllKayu(e.target.value)}>
+              <option value="">— pilih —</option>
+              {kayu.map((k) => <option key={k} value={k}>{k}</option>)}
+            </select>
+          </div>
+        )}
+      </div>}
 
       <datalist id={`pv-tebal-${jenis}`}>{meta.tebalList.map((t) => <option key={t.tebal} value={t.tebal} />)}</datalist>
-      <div className="pv-add-wrap">
+      <div className="pv-add-wrap" ref={wrapRef}>
         <table className="pv-add-table">
           <thead>
             <tr>
-              <th>#</th><th>Nomor Crate</th><th>Tgl Produksi</th><th>Tebal (mm)</th><th>Grade</th><th>Isi (pcs)</th><th className="num">Kubikasi (m³)</th><th>Keterangan</th><th />
+              <th>#</th><th>Nomor Crate</th><th>Tgl Produksi</th><th>Tebal (mm)</th>{kayu.length > 0 && <th>Jenis Kayu</th>}<th>Grade</th><th>Isi (pcs)</th><th className="num">Kubikasi (m³)</th><th>Keterangan</th><th />
             </tr>
           </thead>
           <tbody>
             {rows.map((r, i) => {
               const k = normNo(r.no_crate);
-              const inStok = k ? stokMatch[k] : null;
-              const dupForm = k && counts[k] > 1;
               return (
-                <tr key={r.key} className={err.row === i ? 'pv-row-err' : ''}>
-                  <td className="pv-idx">{i + 1}</td>
-                  <td data-label="Nomor Crate">
-                    <input ref={i === 0 ? firstRef : null} className="input" value={r.no_crate} maxLength={40} autoFocus={i === 0}
-                      onChange={(e) => setField(i, 'no_crate', e.target.value.toUpperCase())} placeholder="mis. 27150" aria-label={`Nomor crate baris ${i + 1}`} />
-                    {(inStok || dupForm) && (
-                      <small className="pv-warn"><AlertTriangle size={12} />
-                        {dupForm ? 'Dobel di isian ini' : `Sudah ada di stok (${inStok.map((x) => fmtTanggal(x.tgl_produksi)).join(', ')})`}
-                      </small>
-                    )}
-                  </td>
-                  <td data-label="Tgl Produksi">
-                    <input type="date" className="input" max={meta.today} value={r.tgl_produksi} onChange={(e) => setField(i, 'tgl_produksi', e.target.value)} aria-label={`Tanggal produksi baris ${i + 1}`} />
-                  </td>
-                  <td data-label="Tebal (mm)">
-                    <input className="input" inputMode="decimal" list={`pv-tebal-${jenis}`} value={r.tebal} maxLength={6}
-                      onChange={(e) => setField(i, 'tebal', e.target.value.replace(/[^\d.,]/g, ''))} placeholder="mm" aria-label={`Tebal baris ${i + 1}`} />
-                  </td>
-                  <td data-label="Grade">
-                    <select className="input" value={r.grade} onChange={(e) => setField(i, 'grade', e.target.value)} aria-label={`Grade baris ${i + 1}`}>
-                      <option value="">— pilih —</option>
-                      {grades.map((g) => <option key={g} value={g}>{g}</option>)}
-                    </select>
-                  </td>
-                  <td data-label="Isi (pcs)">
-                    <input className="input" inputMode="numeric" value={r.isi} maxLength={8}
-                      onChange={(e) => setField(i, 'isi', e.target.value.replace(/\D/g, ''))} aria-label={`Isi baris ${i + 1}`} />
-                  </td>
-                  <td data-label="Kubikasi (m³)" className="num pv-m3">{r.tebal && r.isi ? fmtM3(kubikasi(r.tebal, r.isi)) : '-'}</td>
-                  <td data-label="Keterangan">
-                    <input className="input" value={r.keterangan} maxLength={200} onChange={(e) => setField(i, 'keterangan', e.target.value)} placeholder="opsional" aria-label={`Keterangan baris ${i + 1}`} />
-                  </td>
-                  <td className="pv-row-del">
-                    <button type="button" className="btn btn-sm u-del" onClick={() => removeRow(i)} aria-label={`Hapus baris ${i + 1}`}><Trash2 size={14} /> Hapus</button>
-                  </td>
-                </tr>
+                <AddRow key={r.key} no={i + 1} r={r} salah={err.row === i} inStok={k ? stokMatch[k] : undefined} dupForm={Boolean(k) && counts[k] > 1}
+                  jenis={jenis} grades={grades} kayu={kayu} today={meta.today} onSet={setField} onRemove={removeRow} />
               );
             })}
           </tbody>
@@ -270,18 +380,20 @@ export function AddCratesModal({ jenis, meta, userId, onClose, onSaved }) {
       </div>
       <div className="pv-add-more">
         <button type="button" className="btn btn-secondary btn-sm" onClick={() => addRows(1)}><Plus size={14} /> Tambah baris</button>
-        <button type="button" className="btn btn-secondary btn-sm" onClick={() => addRows(5)}><Plus size={14} /> Tambah 5 baris</button>
-        <small className="u-muted">Baris baru: nomor crate +1 dan tanggal yang sama. Tebal, grade &amp; isi diketik sendiri.</small>
+        <button type="button" className="btn btn-secondary btn-sm" onClick={() => addRows(awal ? 10 : 5)}><Plus size={14} /> Tambah {awal ? 10 : 5} baris</button>
+        <small className="u-muted">{awal
+          ? `Baris baru: tanggal${kayu.length ? ' & jenis kayu' : ''} mengikuti baris di atasnya, yang lain diketik sendiri. Baris yang kosong tidak ikut disimpan.`
+          : <>Baris baru: nomor crate +1 dan tanggal yang sama. Tebal, grade &amp; isi diketik sendiri{kayu.length > 0 && '; jenis kayu mengikuti baris di atasnya'}.</>}
+        </small>
       </div>
 
-      {err.msg && <div className="alert alert-error" role="alert" style={{ marginTop: 12 }}>{err.msg}</div>}
-
       <div className="pv-add-foot">
+        {err.msg && <div className="alert alert-error dg-foot-err" role="alert">{err.msg}</div>}
         <span><b>{fmtInt(filled.length)}</b> crate · <b>{fmtInt(totalPcs)}</b> pcs · <b>{fmtM3(totalM3)}</b> m³</span>
         <div className="modal-actions">
           <button type="button" className="btn btn-secondary" onClick={onClose} disabled={saving}><X size={16} /> Tutup</button>
-          <button type="button" className="btn btn-primary" onClick={() => submit(false)} disabled={saving || !filled.length}>
-            {saving ? <Loader2 size={16} className="spin" /> : <Save size={16} />} Simpan {filled.length > 0 ? `${filled.length} crate` : ''}
+          <button type="button" className="btn btn-primary" onClick={simpan} disabled={saving || !filled.length}>
+            {saving ? <Loader2 size={16} className="spin" /> : <Save size={16} />} Simpan {awal ? 'Stok Awal ' : ''}{filled.length > 0 ? `${filled.length} crate` : ''}
           </button>
         </div>
       </div>
@@ -294,12 +406,12 @@ export function AddCratesModal({ jenis, meta, userId, onClose, onSaved }) {
 // tersimpan sekaligus (kalau satu baris ditolak, tidak ada yang berubah).
 // ---------------------------------------------------------------------------
 const formOf = (r) => ({
-  no_crate: r.no_crate, tgl_produksi: r.tgl_produksi || '', tebal: String(r.tebal), grade: r.grade,
-  isi: String(r.isi), tgl_keluar: r.tgl_keluar || '', keterangan: r.keterangan || '',
+  no_crate: r.no_crate, tgl_produksi: r.tgl_produksi || '', tebal: String(r.tebal), grade: r.grade, jenis_kayu: r.jenis_kayu || '',
+  isi: String(r.isi), tgl_keluar: r.tgl_keluar || '', keterangan: r.keterangan || '', asal: r.asal || '',
 });
 const EDIT_AWAL = 100; // baris yang langsung tampil; sisanya lewat tombol supaya mengetik tetap ringan
 
-const EditRow = memo(function EditRow({ no, row, ubah, salah, boleh, grades, today, adaKeluar, onSet, onUndo }) {
+const EditRow = memo(function EditRow({ no, row, ubah, salah, boleh, grades, kayu, today, adaKeluar, asal, tujuan, onSet, onUndo }) {
   const v = { ...formOf(row), ...ubah };
   const set = (f) => (e) => onSet(row, f, e.target.value);
   const di = { disabled: !boleh };
@@ -310,6 +422,14 @@ const EditRow = memo(function EditRow({ no, row, ubah, salah, boleh, grades, tod
       <td data-label="Nomor Crate"><input className="input" value={v.no_crate} maxLength={40} {...di} onChange={(e) => onSet(row, 'no_crate', e.target.value.toUpperCase())} aria-label={`Nomor crate baris ${no}`} /></td>
       <td data-label="Tgl Produksi"><input type="date" className={`input ${v.tgl_produksi ? '' : 'pv-auto'}`} max={today} value={v.tgl_produksi} {...di} onChange={set('tgl_produksi')} aria-label={`Tanggal produksi baris ${no}`} /></td>
       <td data-label="Tebal (mm)"><input className="input" inputMode="decimal" list="pv-tebal-edit" maxLength={6} value={v.tebal} {...di} onChange={(e) => onSet(row, 'tebal', e.target.value.replace(/[^\d.,]/g, ''))} aria-label={`Tebal baris ${no}`} /></td>
+      {kayu.length > 0 && (
+        <td data-label="Jenis Kayu">
+          <select className="input" value={v.jenis_kayu} {...di} onChange={set('jenis_kayu')} aria-label={`Jenis kayu baris ${no}`}>
+            <option value="">— pilih —</option>
+            {kayu.map((k) => <option key={k} value={k}>{k}</option>)}
+          </select>
+        </td>
+      )}
       <td data-label="Grade">
         <select className="input" value={v.grade} {...di} onChange={set('grade')} aria-label={`Grade baris ${no}`}>
           {!grades.includes(v.grade) && <option value={v.grade}>{v.grade}</option>}
@@ -319,9 +439,18 @@ const EditRow = memo(function EditRow({ no, row, ubah, salah, boleh, grades, tod
       <td data-label="Isi (pcs)"><input className="input" inputMode="numeric" maxLength={8} value={v.isi} {...di} onChange={(e) => onSet(row, 'isi', e.target.value.replace(/\D/g, ''))} aria-label={`Isi baris ${no}`} /></td>
       <td data-label="Kubikasi (m³)" className="num pv-m3">{fmtM3(kubikasi(v.tebal, v.isi))}</td>
       <td data-label="Keterangan"><input className="input" value={v.keterangan} maxLength={200} {...di} onChange={set('keterangan')} placeholder="opsional" aria-label={`Keterangan baris ${no}`} /></td>
+      {asal && (
+        <td data-label="Diterima dari">
+          <select className="input" value={v.asal} {...di} onChange={set('asal')} aria-label={`Asal crate baris ${no}`}>
+            {!row.asal && <option value="">—</option>}
+            {Object.entries(asal).map(([k, text]) => <option key={k} value={k}>{text}</option>)}
+          </select>
+        </td>
+      )}
       {adaKeluar && (
         <td data-label="Tgl Keluar" className="pv-col-keluar">
           {row.tgl_keluar ? <input type="date" className="input" max={today} min={v.tgl_produksi || undefined} value={v.tgl_keluar} {...di} onChange={set('tgl_keluar')} aria-label={`Tanggal keluar baris ${no}`} /> : <span className="u-muted pv-di-stok">di gudang</span>}
+          {row.tgl_keluar && tujuan[row.tujuan_keluar] && <small className="u-muted">ke {tujuan[row.tujuan_keluar]}</small>}
         </td>
       )}
       <td className="pv-row-del">
@@ -336,6 +465,7 @@ export function EditHariModal({ jenis, meta, hari, onClose, onSaved }) {
   const info = JENIS_INFO[jenis];
   const pm = meta.permissions;
   const grades = useMemo(() => meta.grades.map((g) => g.nama), [meta.grades]);
+  const kayu = meta.jenisKayu || [];
   const [rows, setRows] = useState(null);
   const [edits, setEdits] = useState({}); // id -> { kolom: nilai baru } (hanya yang berbeda dari data tersimpan)
   const [cari, setCari] = useState('');
@@ -397,6 +527,7 @@ export function EditHariModal({ jenis, meta, hari, onClose, onSaved }) {
     if (!v.tgl_produksi) return 'tanggal produksi wajib diisi.';
     if (v.tgl_produksi > meta.today) return 'tanggal produksi tidak boleh setelah hari ini.';
     if (!(Number(String(v.tebal).replace(',', '.')) > 0)) return 'tebal (mm) wajib diisi.';
+    if (kayu.length && !kayu.includes(v.jenis_kayu)) return 'jenis kayu belum dipilih.';
     if (!(Number(v.isi) > 0)) return 'isi (pcs) harus lebih dari 0.';
     if (v.tgl_keluar && v.tgl_keluar < v.tgl_produksi) return 'tanggal keluar tidak boleh sebelum tanggal produksi.';
     return '';
@@ -455,16 +586,16 @@ export function EditHariModal({ jenis, meta, hari, onClose, onSaved }) {
             <table className="pv-add-table pv-hari-table">
               <thead>
                 <tr>
-                  <th>#</th><th>Nomor Crate</th><th>Tgl Produksi</th><th>Tebal (mm)</th><th>Grade</th><th>Isi (pcs)</th><th className="num">Kubikasi (m³)</th><th>Keterangan</th>
+                  <th>#</th><th>Nomor Crate</th><th>Tgl Produksi</th><th>Tebal (mm)</th>{kayu.length > 0 && <th>Jenis Kayu</th>}<th>Grade</th><th>Isi (pcs)</th><th className="num">Kubikasi (m³)</th><th>Keterangan</th>{ASAL[jenis] && <th>Diterima dari</th>}
                   {adaKeluar && <th>Tgl Keluar</th>}<th />
                 </tr>
               </thead>
               <tbody>
                 {tampil.map((r, i) => (
-                  <EditRow key={r.id} no={i + 1} row={r} ubah={edits[r.id]} salah={err.id === r.id} boleh={boleh(r)} grades={grades} today={meta.today}
-                    adaKeluar={adaKeluar} onSet={setField} onUndo={undo} />
+                  <EditRow key={r.id} no={i + 1} row={r} ubah={edits[r.id]} salah={err.id === r.id} boleh={boleh(r)} grades={grades} kayu={kayu} today={meta.today}
+                    adaKeluar={adaKeluar} asal={ASAL[jenis]} tujuan={TUJUAN[jenis]} onSet={setField} onUndo={undo} />
                 ))}
-                {tampil.length === 0 && <tr><td colSpan={10} className="u-muted" style={{ textAlign: 'center', padding: 18 }}>Tidak ada crate yang cocok.</td></tr>}
+                {tampil.length === 0 && <tr><td colSpan={12} className="u-muted" style={{ textAlign: 'center', padding: 18 }}>Tidak ada crate yang cocok.</td></tr>}
               </tbody>
             </table>
           </div>
@@ -488,10 +619,12 @@ export function EditHariModal({ jenis, meta, hari, onClose, onSaved }) {
 }
 
 // ---------------------------------------------------------------------------
-// Keluarkan crate: isi Tgl Keluar untuk crate yang dipilih / diketik nomornya
+// Keluarkan crate: lihat detail crate yang dipilih / diketik nomornya, pilih tujuannya, isi Tgl Keluar, konfirmasi
 // ---------------------------------------------------------------------------
 export function KeluarModal({ jenis, today, initialRows = [], onClose, onDone }) {
   const info = JENIS_INFO[jenis];
+  const pilihanTujuan = TUJUAN[jenis];
+  const [tujuan, setTujuan] = useState(''); // wajib dipilih, tidak ada bawaan
   const [tanggal, setTanggal] = useState(today);
   const [list, setList] = useState(initialRows);
   const [nosText, setNosText] = useState('');
@@ -539,10 +672,20 @@ export function KeluarModal({ jenis, today, initialRows = [], onClose, onDone })
   const submit = async () => {
     if (!tanggal) return setErr('Tanggal keluar wajib diisi.');
     if (early.length) return setErr(`Tanggal keluar lebih awal dari tanggal produksi crate ${early.map((r) => r.no_crate).join(', ')}.`);
+    if (!tujuan) return setErr(`Pilih dulu crate ini mau dikeluarkan untuk apa: ${Object.values(pilihanTujuan).join(', ')}.`);
+    setErr('');
+    const label = pilihanTujuan[tujuan];
+    const nomor = `${list.slice(0, 10).map((r) => r.no_crate).join(', ')}${list.length > 10 ? '…' : ''}`;
+    const ok = await confirmDialog({
+      title: `Keluarkan ke ${label}?`,
+      message: `${fmtInt(list.length)} crate (${nomor}) · ${fmtInt(pcs)} pcs · ${fmtM3(m3)} m³ akan dikeluarkan untuk ${label.toUpperCase()}, tanggal keluar ${fmtTanggal(tanggal)}.`,
+      confirmText: `Ya, keluarkan ke ${label}`,
+    });
+    if (!ok) return undefined;
     setSaving(true);
     setErr('');
     try {
-      const d = await apiJson(`/api/ply-veneer/${jenis}/keluar`, { method: 'POST', body: { ids: list.map((r) => r.id), tanggal } });
+      const d = await apiJson(`/api/ply-veneer/${jenis}/keluar`, { method: 'POST', body: { ids: list.map((r) => r.id), tanggal, tujuan } });
       toast.success('Tersimpan', d.message);
       onDone();
     } catch (ex) {
@@ -581,16 +724,18 @@ export function KeluarModal({ jenis, today, initialRows = [], onClose, onDone })
       ) : (
         <div className="u-table-wrap pv-keluar-list">
           <table className="stack-table u-table">
-            <thead><tr><th>Nomor Crate</th><th>Tgl Produksi</th><th className="num">Tebal</th><th>Grade</th><th className="num">Isi (pcs)</th><th className="num">m³</th><th className="u-act-col">Aksi</th></tr></thead>
+            <thead><tr><th>Nomor Crate</th><th>Tgl Produksi</th><th className="num">Tebal</th>{jenis === 'plywood' && <th>Jenis Kayu</th>}<th>Grade</th><th className="num">Isi (pcs)</th><th className="num">m³</th>{ASAL[jenis] && <th>Diterima dari</th>}<th className="u-act-col">Aksi</th></tr></thead>
             <tbody>
               {list.map((r) => (
                 <tr key={r.id} className={early.includes(r) ? 'pv-row-err' : ''}>
                   <td data-label="Nomor Crate"><b>{r.no_crate}</b></td>
                   <td data-label="Tgl Produksi">{r.tgl_produksi ? fmtTanggal(r.tgl_produksi) : '-'}</td>
                   <td data-label="Tebal" className="num">{fmtTebal(r.tebal)}</td>
+                  {jenis === 'plywood' && <td data-label="Jenis Kayu">{r.jenis_kayu || '-'}</td>}
                   <td data-label="Grade">{r.grade}</td>
                   <td data-label="Isi (pcs)" className="num">{fmtInt(r.isi)}</td>
                   <td data-label="m³" className="num">{fmtM3(r.kubikasi)}</td>
+                  {ASAL[jenis] && <td data-label="Diterima dari">{ASAL[jenis][r.asal] || '-'}</td>}
                   <td data-label="Aksi" className="u-act-col">
                     <button type="button" className="btn btn-sm u-del" onClick={() => setList((p) => p.filter((x) => x.id !== r.id))}><X size={14} /> Hapus dari daftar</button>
                   </td>
@@ -600,13 +745,20 @@ export function KeluarModal({ jenis, today, initialRows = [], onClose, onDone })
           </table>
         </div>
       )}
+      {list.length > 0 && (
+        <div className={`pv-tujuan ${tujuan ? 'ok' : ''}`}>
+          <b>Mau dikeluarkan untuk apa? (berlaku untuk {fmtInt(list.length)} crate di atas)</b>
+          <Pilihan label="Tujuan keluar" options={pilihanTujuan} value={tujuan} onChange={(v) => { setTujuan(v); setErr(''); }} />
+          {!tujuan && <small>Pilih salah satu dulu, baru tombol Keluarkan bisa ditekan.</small>}
+        </div>
+      )}
       {err && <div className="alert alert-error" role="alert" style={{ marginTop: 12 }}>{err}</div>}
       <div className="pv-add-foot">
         <span><b>{fmtInt(list.length)}</b> crate · <b>{fmtInt(pcs)}</b> pcs · <b>{fmtM3(m3)}</b> m³</span>
         <div className="modal-actions">
           <button type="button" className="btn btn-secondary" onClick={onClose} disabled={saving}><X size={16} /> Batal</button>
-          <button type="button" className="btn btn-primary" onClick={submit} disabled={saving || !list.length}>
-            {saving ? <Loader2 size={16} className="spin" /> : <Truck size={16} />} Keluarkan {list.length || ''} crate
+          <button type="button" className="btn btn-primary" onClick={submit} disabled={saving || !list.length || !tujuan}>
+            {saving ? <Loader2 size={16} className="spin" /> : <Truck size={16} />} Keluarkan {list.length || ''} crate{tujuan ? ` ke ${pilihanTujuan[tujuan]}` : ''}
           </button>
         </div>
       </div>
@@ -615,10 +767,25 @@ export function KeluarModal({ jenis, today, initialRows = [], onClose, onDone })
 }
 
 // ---------------------------------------------------------------------------
-// Kelola grade (Master Grade): tambah, ganti nama, ubah urutan, hapus (kalau belum dipakai)
+// Kelola grade (Master Grade) & jenis kayu: tambah, ganti nama, hapus (kalau belum dipakai). Urutan hanya bisa diubah untuk grade.
 // ---------------------------------------------------------------------------
-export function GradeModal({ jenis, grades, onClose, onChanged }) {
+const MASTER_TEXT = {
+  grade: {
+    path: 'grades', Nama: 'Grade', nama: 'grade', contoh: 'UTY 2', minimal: 0, urut: true,
+    judul: (info) => `Master Grade ${info.label}`,
+    desc: 'Urutan di sini juga urutan grade di Ringkasan Stok & export Excel. Grade yang masih dipakai crate tidak bisa dihapus, tapi namanya bisa diganti (crate ikut berganti).',
+  },
+  kayu: {
+    path: 'kayu', Nama: 'Jenis kayu', nama: 'jenis kayu', contoh: 'Meranti', minimal: 1,
+    judul: (info) => `Jenis Kayu ${info.label}`,
+    desc: 'Pilihan yang muncul di kolom Jenis Kayu. Jenis kayu yang masih dipakai crate tidak bisa dihapus, tapi namanya bisa diganti (crate ikut berganti).',
+  },
+};
+
+export function GradeModal({ jenis, grades, tipe = 'grade', onClose, onChanged }) {
   const info = JENIS_INFO[jenis];
+  const t = MASTER_TEXT[tipe];
+  const url = `/api/ply-veneer/${jenis}/${t.path}`;
   const [list, setList] = useState(grades);
   const [edit, setEdit] = useState({}); // id -> nama baru
   const [busy, setBusy] = useState(null);
@@ -644,8 +811,8 @@ export function GradeModal({ jenis, grades, onClose, onChanged }) {
     const n = nama.replace(/\s+/g, ' ').trim();
     if (!n) return;
     run('new', async () => {
-      const d = await apiJson(`/api/ply-veneer/${jenis}/grades`, { method: 'POST', body: { nama: n } });
-      toast.success('Grade ditambahkan', d.grade.nama);
+      const d = await apiJson(url, { method: 'POST', body: { nama: n } });
+      toast.success(`${t.Nama} ditambahkan`, d[tipe].nama);
       setNama('');
     });
   };
@@ -655,11 +822,11 @@ export function GradeModal({ jenis, grades, onClose, onChanged }) {
     if (!n || n === g.nama) return;
     run(g.id, async () => {
       if (g.dipakai > 0) {
-        const ok = await confirmDialog({ title: 'Ganti nama grade?', message: `${g.nama} → ${n}. ${fmtInt(g.dipakai)} crate yang memakai grade ini ikut berganti nama.`, confirmText: 'Ganti nama' });
+        const ok = await confirmDialog({ title: `Ganti nama ${t.nama}?`, message: `${g.nama} → ${n}. ${fmtInt(g.dipakai)} crate yang memakai ${t.nama} ini ikut berganti nama.`, confirmText: 'Ganti nama' });
         if (!ok) return;
       }
-      const d = await apiJson(`/api/ply-veneer/${jenis}/grades/${g.id}`, { method: 'PUT', body: { nama: n } });
-      toast.success('Grade diganti', d.message);
+      const d = await apiJson(`${url}/${g.id}`, { method: 'PUT', body: { nama: n } });
+      toast.success(`${t.Nama} diganti`, d.message);
       setEdit((p) => { const x = { ...p }; delete x[g.id]; return x; });
     });
   };
@@ -670,39 +837,40 @@ export function GradeModal({ jenis, grades, onClose, onChanged }) {
     if (j < 0 || j >= next.length) return;
     [next[i], next[j]] = [next[j], next[i]];
     setList(next);
-    run(next[j].id, () => apiJson(`/api/ply-veneer/${jenis}/grades-order`, { method: 'PUT', body: { ids: next.map((g) => g.id) } }));
+    run(next[j].id, () => apiJson(`${url}-order`, { method: 'PUT', body: { ids: next.map((g) => g.id) } }));
   };
 
   const remove = async (g) => {
-    const ok = await confirmDialog({ title: 'Hapus grade?', message: `Grade ${g.nama} dihapus dari Master Grade ${info.label}.`, confirmText: 'Hapus', danger: true });
+    const ok = await confirmDialog({ title: `Hapus ${t.nama}?`, message: `${t.Nama} ${g.nama} dihapus dari ${t.judul(info)}.`, confirmText: 'Hapus', danger: true });
     if (!ok) return;
     run(g.id, async () => {
-      await apiJson(`/api/ply-veneer/${jenis}/grades/${g.id}`, { method: 'DELETE' });
-      toast.success('Grade dihapus', g.nama);
+      await apiJson(`${url}/${g.id}`, { method: 'DELETE' });
+      toast.success(`${t.Nama} dihapus`, g.nama);
     });
   };
 
   return (
-    <ModalShell title={`Master Grade ${info.label}`} onClose={onClose} busy={false} className="pv-grade-modal"
-      desc="Urutan di sini juga urutan grade di Ringkasan Stok & export Excel. Grade yang masih dipakai crate tidak bisa dihapus, tapi namanya bisa diganti (crate ikut berganti).">
+    <ModalShell title={t.judul(info)} onClose={onClose} busy={false} className="pv-grade-modal" desc={t.desc}>
       <div className="pv-grade-list">
         {list.map((g, i) => {
           const val = edit[g.id] ?? g.nama;
           return (
-            <div key={g.id} className="pv-grade-row">
-              <div className="pv-grade-move">
-                <button type="button" className="btn btn-secondary btn-sm" disabled={i === 0 || busy !== null} onClick={() => move(i, -1)} aria-label={`Naikkan ${g.nama}`}><ArrowUp size={14} /> Naik</button>
-                <button type="button" className="btn btn-secondary btn-sm" disabled={i === list.length - 1 || busy !== null} onClick={() => move(i, 1)} aria-label={`Turunkan ${g.nama}`}><ArrowDown size={14} /> Turun</button>
-              </div>
-              <input className="input" value={val} maxLength={40} aria-label={`Nama grade ${g.nama}`}
+            <div key={g.id} className={`pv-grade-row ${t.urut ? '' : 'tanpa-urut'}`}>
+              {t.urut && (
+                <div className="pv-grade-move">
+                  <button type="button" className="btn btn-secondary btn-sm" disabled={i === 0 || busy !== null} onClick={() => move(i, -1)} aria-label={`Naikkan ${g.nama}`}><ArrowUp size={14} /> Naik</button>
+                  <button type="button" className="btn btn-secondary btn-sm" disabled={i === list.length - 1 || busy !== null} onClick={() => move(i, 1)} aria-label={`Turunkan ${g.nama}`}><ArrowDown size={14} /> Turun</button>
+                </div>
+              )}
+              <input className="input" value={val} maxLength={40} aria-label={`Nama ${t.nama} ${g.nama}`}
                 onChange={(e) => setEdit((p) => ({ ...p, [g.id]: e.target.value }))}
                 onKeyDown={(e) => { if (e.key === 'Enter') rename(g); }} />
               <small className="pv-grade-use">{g.dipakai ? `${fmtInt(g.dipakai)} crate (${fmtInt(g.stok)} di stok)` : 'belum dipakai'}</small>
               <button type="button" className="btn btn-secondary btn-sm" disabled={busy === g.id || val.trim() === g.nama || !val.trim()} onClick={() => rename(g)}>
                 {busy === g.id ? <Loader2 size={14} className="spin" /> : <Pencil size={14} />} Simpan nama
               </button>
-              <button type="button" className="btn btn-sm u-del" disabled={busy === g.id || g.dipakai > 0} onClick={() => remove(g)}
-                title={g.dipakai > 0 ? 'Masih dipakai crate' : 'Hapus grade'}>
+              <button type="button" className="btn btn-sm u-del" disabled={busy === g.id || g.dipakai > 0 || list.length <= t.minimal} onClick={() => remove(g)}
+                title={g.dipakai > 0 ? 'Masih dipakai crate' : list.length <= t.minimal ? `Minimal harus ada satu ${t.nama}` : `Hapus ${t.nama}`}>
                 <Trash2 size={14} /> Hapus
               </button>
             </div>
@@ -710,9 +878,9 @@ export function GradeModal({ jenis, grades, onClose, onChanged }) {
         })}
       </div>
       <form className="mg-kode-add pv-grade-add" onSubmit={add} noValidate>
-        <input className="input" placeholder="Nama grade baru, mis. UTY 2" value={nama} maxLength={40} onChange={(e) => setNama(e.target.value)} aria-label="Nama grade baru" />
+        <input className="input" placeholder={`Nama ${t.nama} baru, mis. ${t.contoh}`} value={nama} maxLength={40} onChange={(e) => setNama(e.target.value)} aria-label={`Nama ${t.nama} baru`} />
         <button type="submit" className="btn btn-primary" disabled={busy === 'new' || !nama.trim()}>
-          {busy === 'new' ? <Loader2 size={16} className="spin" /> : <Plus size={16} />} Tambah grade
+          {busy === 'new' ? <Loader2 size={16} className="spin" /> : <Plus size={16} />} Tambah {t.nama}
         </button>
       </form>
       {err && <div className="alert alert-error" role="alert" style={{ marginTop: 10 }}><Tags size={15} /> {err}</div>}

@@ -20,23 +20,33 @@ import {
   PackageMinus,
   ClipboardCheck,
   Wrench,
+  Coins,
   ChevronUp,
   X,
   FileUp,
   Layers,
   SquareStack,
+  Grid2x2,
   FileSpreadsheet,
   TreePine,
   Palette,
+  IdCard,
+  SlidersHorizontal,
+  Eye,
+  EyeOff,
 } from 'lucide-react';
 import NotificationBell from '../components/NotificationBell';
+import Maskot from '../components/Maskot';
+import { setMaskotOn, useMaskotOn } from '../lib/maskot';
 import ConnectionBanner from '../components/ConnectionBanner';
 import ErrorBoundary from '../components/ErrorBoundary';
 import { accessOf, roleLabels } from '../lib/roles';
-import { activityTarget } from '../lib/activityText';
+import { activityTarget, isCore } from '../lib/activityText';
 import { usePresenceHeartbeat } from '../lib/presence';
 import { useLiveDoingValue } from '../lib/liveActivity';
 import { openTheme } from '../lib/theme';
+import { DEPTS, draftPrefixHrd } from '../lib/hrd';
+import { CORE_JENIS, draftCore } from '../lib/veneerCore';
 import Avatar from '../components/Avatar';
 import logo from '../assets/logo-ssm.png';
 import { findEditDraftId, hasDraft, purgeEmptyDrafts, useDraftTick, useUnsavedDirty } from '../lib/unsavedGuard';
@@ -73,10 +83,18 @@ const PAGE_META = {
   '/transaksi-keluar': { title: 'Transaksi Keluar', group: 'Inventory SPBP', mod: 'gout', icon: PackageMinus },
   '/laporan-gudang': { title: 'Laporan Gudang SPBP', group: 'Inventory SPBP', mod: 'glap', icon: ClipboardCheck },
   '/stok-plywood': { title: 'Input Stok Plywood', group: 'Inventory Ply & Veneer', mod: 'ply', icon: Layers },
-  '/stok-veneer': { title: 'Input Stok Veneer', group: 'Inventory Ply & Veneer', mod: 'ven', icon: SquareStack },
+  '/stok-veneer': { title: 'Input Stok Veneer F/B', group: 'Inventory Ply & Veneer', mod: 'ven', icon: SquareStack },
+  '/stok-veneer-core': { title: 'Input Stok Veneer Core', group: 'Inventory Ply & Veneer', mod: 'vco', icon: Grid2x2 },
   '/laporan-stok-ply-veneer': { title: 'Laporan Stok Ply & Veneer', group: 'Inventory Ply & Veneer', mod: 'plap', icon: FileSpreadsheet },
   '/input-stok-log': { title: 'Input Stok Log', group: 'Inventory Log', mod: 'log', icon: TreePine },
   '/laporan-stok-log': { title: 'Laporan Stok Log', group: 'Inventory Log', mod: 'lgap', icon: FileSpreadsheet },
+  '/hrd/veneer-fb': { title: 'Kehadiran Veneer F/B', group: 'HRD', mod: 'hfb', icon: SquareStack },
+  '/hrd/veneer-core': { title: 'Kehadiran Veneer Core', group: 'HRD', mod: 'hcr', icon: Boxes },
+  '/hrd/plywood': { title: 'Kehadiran Plywood', group: 'HRD', mod: 'hpl', icon: Layers },
+  '/hrd/supporting': { title: 'Kehadiran Supporting', group: 'HRD', mod: 'hsp', icon: Wrench },
+  '/hrd/borongan': { title: 'Borongan', group: 'HRD', mod: 'hbr', icon: Coins },
+  '/laporan-hrd': { title: 'Laporan HRD', group: 'HRD', mod: 'hlap', icon: FileSpreadsheet },
+  '/pengaturan-hrd': { title: 'Pengaturan HRD', group: 'HRD', mod: 'hset', icon: SlidersHorizontal },
   '/users': { title: 'Manajemen User', group: 'Pengaturan', mod: 'user', icon: Users },
   '/profil': { title: 'Profil Saya', group: 'Akun', mod: 'prof', icon: UserCircle2 },
 };
@@ -115,7 +133,7 @@ export default function AppLayout({ user, onLogout, onUserUpdate }) {
     purgeEmptyDrafts(); // bersihkan draft kosong / rusak sisa versi lama supaya titik kuning tidak nyangkut
   }, []);
   const [leaveTarget, setLeaveTarget] = useState(null); // { to, state? } atau { logout: true }
-  const [bnSheet, setBnSheet] = useState(null); // grup bar bawah yang sedang dibuka (HP): 'prod' | 'gud'
+  const [bnSheet, setBnSheet] = useState(null); // grup bar bawah yang sedang dibuka (HP): 'prod' | 'gud' | 'hrd'
 
   // Grup menu yang sedang dibuka (diingat per perangkat). Grup yang berisi halaman aktif selalu terbuka.
   const [openGroups, setOpenGroups] = useState(() => {
@@ -146,7 +164,10 @@ export default function AppLayout({ user, onLogout, onUserUpdate }) {
   // Isian Tambah Crate Plywood / Veneer yang belum disimpan (lihat lib/plyVeneer.js draftKeyFor)
   const pendingPly = hasDraft(`ssmerp_draft_plyveneer_plywood_u${user?.id || 'x'}_`);
   const pendingVen = hasDraft(`ssmerp_draft_plyveneer_veneer_u${user?.id || 'x'}_`);
+  const pendingCore = CORE_JENIS.some((j) => hasDraft(draftCore(j, user?.id)));
   const pendingLog = hasDraft(`ssmerp_draft_stoklog_u${user?.id || 'x'}_`);
+  // Isian kehadiran HRD yang belum disimpan, per departemen
+  const pendingHrd = Object.fromEntries(DEPTS.map((d) => [d.id, hasDraft(draftPrefixHrd(d.id, user?.id))]));
 
   const guardNav = (e, to) => {
     if (!unsavedDirty || to === location.pathname) return;
@@ -172,6 +193,7 @@ export default function AppLayout({ user, onLogout, onUserUpdate }) {
   // Menu akun (kanan atas)
   const [menuOpen, setMenuOpen] = useState(false);
   const menuRef = useRef(null);
+  const maskotOn = useMaskotOn();
   useEffect(() => {
     if (!menuOpen) return undefined;
     const onDoc = (e) => { if (menuRef.current && !menuRef.current.contains(e.target)) setMenuOpen(false); };
@@ -199,7 +221,7 @@ export default function AppLayout({ user, onLogout, onUserUpdate }) {
   // Klik aktivitas di lonceng -> buka laporan pada tanggal itu + detail datanya (hanya lihat, bukan edit)
   const openActivity = (item) => {
     if (!item) {
-      goTo(canViewLaporan ? '/laporan' : canLaporanGudang ? '/laporan-gudang' : canMasterGudang ? '/master-gudang' : canLaporanPlyVeneer ? '/laporan-stok-ply-veneer' : canLaporanLog ? '/laporan-stok-log' : '/profil');
+      goTo(canViewLaporan ? '/laporan' : canLaporanGudang ? '/laporan-gudang' : canMasterGudang ? '/master-gudang' : canLaporanPlyVeneer ? '/laporan-stok-ply-veneer' : canLaporanLog ? '/laporan-stok-log' : hrdPage ? '/laporan-hrd' : '/profil');
       return;
     }
     if (item.jenis === 'plywood' || item.jenis === 'veneer') {
@@ -213,8 +235,17 @@ export default function AppLayout({ user, onLogout, onUserUpdate }) {
       }
       return;
     }
+    if (isCore(item.jenis)) {
+      if (corePage) { const t = activityTarget(item); goTo(t.to, t.state); } else goTo('/laporan-stok-ply-veneer', { plyVeneer: { jenis: 'core' } });
+      return;
+    }
     if (item.jenis === 'log') {
       if (logPage) { const t = activityTarget(item); goTo(t.to, t.state); } else goTo('/laporan-stok-log');
+      return;
+    }
+    if (item.jenis === 'hrd') {
+      const t = activityTarget(item);
+      goTo(t.to, t.state);
       return;
     }
     if (item.jenis === 'masuk' || item.jenis === 'keluar') {
@@ -279,7 +310,7 @@ export default function AppLayout({ user, onLogout, onUserUpdate }) {
   const displayName = user.full_name || user.name || user.username || 'User';
   const roleLabel = roleLabels(user);
 
-  const { canDashboard, canInput, canViewLaporan, canManageUsers, canMasterGudang, masukCreate, keluarCreate, canLaporanGudang, plywoodPage, veneerPage, canLaporanPlyVeneer, logPage, canLaporanLog } = accessOf(user);
+  const { canDashboard, canInput, canViewLaporan, canManageUsers, canMasterGudang, masukCreate, keluarCreate, canLaporanGudang, plywoodPage, veneerPage, corePage, canLaporanPlyVeneer, logPage, canLaporanLog, hrdPage } = accessOf(user);
 
   const meta = PAGE_META[location.pathname]
     || (location.pathname.startsWith('/users/') ? { title: 'Profil Pengguna', group: 'Manajemen User', mod: 'user', icon: UserCircle2 } : null)
@@ -339,7 +370,8 @@ export default function AppLayout({ user, onLogout, onUserUpdate }) {
           id: 'plyveneer', title: 'Inventory Ply & Veneer', icon: Layers, mod: 'ply',
           items: [
             { to: '/stok-plywood', label: 'Input Stok Plywood', icon: Layers, mod: 'ply', show: plywoodPage, dot: pendingPly, tip: pendingPly ? 'Input Stok Plywood — ada isian yang belum disimpan' : undefined },
-            { to: '/stok-veneer', label: 'Input Stok Veneer', icon: SquareStack, mod: 'ven', show: veneerPage, dot: pendingVen, tip: pendingVen ? 'Input Stok Veneer — ada isian yang belum disimpan' : undefined },
+            { to: '/stok-veneer', label: 'Input Stok Veneer F/B', icon: SquareStack, mod: 'ven', show: veneerPage, dot: pendingVen, tip: pendingVen ? 'Input Stok Veneer F/B — ada isian yang belum disimpan' : undefined },
+            { to: '/stok-veneer-core', label: 'Input Stok Veneer Core', icon: Grid2x2, mod: 'vco', show: corePage, dot: pendingCore, tip: pendingCore ? 'Input Stok Veneer Core — ada isian yang belum disimpan' : undefined },
             { to: '/laporan-stok-ply-veneer', label: 'Laporan Stok Ply & Veneer', icon: FileSpreadsheet, mod: 'plap', show: canLaporanPlyVeneer },
           ],
         },
@@ -350,6 +382,18 @@ export default function AppLayout({ user, onLogout, onUserUpdate }) {
             { to: '/laporan-stok-log', label: 'Laporan Stok Log', icon: FileSpreadsheet, mod: 'lgap', show: canLaporanLog },
           ],
         },
+      ],
+    },
+    {
+      id: 'hrd', title: 'HRD', icon: IdCard, mod: 'hfb',
+      items: [
+        ...DEPTS.map((d) => ({
+          to: d.path, label: `Kehadiran ${d.nama}`, icon: PAGE_META[d.path].icon, mod: d.mod, show: hrdPage, dot: pendingHrd[d.id],
+          tip: pendingHrd[d.id] ? `Kehadiran ${d.nama} — ada isian yang belum disimpan` : undefined,
+        })),
+        { to: '/hrd/borongan', label: 'Borongan', icon: Coins, mod: 'hbr', show: hrdPage },
+        { to: '/laporan-hrd', label: 'Laporan HRD', icon: FileSpreadsheet, mod: 'hlap', show: hrdPage },
+        { to: '/pengaturan-hrd', label: 'Pengaturan HRD', icon: SlidersHorizontal, mod: 'hset', show: hrdPage },
       ],
     },
   ].map(prepGroup).filter(Boolean);
@@ -445,10 +489,20 @@ export default function AppLayout({ user, onLogout, onUserUpdate }) {
         { to: '/master-gudang', label: 'Master Gudang', short: 'Master', icon: Warehouse, mod: 'gud', show: canMasterGudang },
         { to: '/laporan-gudang', label: 'Laporan Gudang SPBP', short: 'Lap. SPBP', icon: ClipboardCheck, mod: 'glap', show: canLaporanGudang },
         { to: '/stok-plywood', label: 'Input Stok Plywood', short: 'Plywood', icon: Layers, mod: 'ply', show: plywoodPage, dot: pendingPly },
-        { to: '/stok-veneer', label: 'Input Stok Veneer', short: 'Veneer', icon: SquareStack, mod: 'ven', show: veneerPage, dot: pendingVen },
+        { to: '/stok-veneer', label: 'Input Stok Veneer F/B', short: 'Veneer F/B', icon: SquareStack, mod: 'ven', show: veneerPage, dot: pendingVen },
+        { to: '/stok-veneer-core', label: 'Input Stok Veneer Core', short: 'Veneer Core', icon: Grid2x2, mod: 'vco', show: corePage, dot: pendingCore },
         { to: '/laporan-stok-ply-veneer', label: 'Laporan Stok Ply & Veneer', short: 'Lap. Stok', icon: FileSpreadsheet, mod: 'plap', show: canLaporanPlyVeneer },
         { to: '/input-stok-log', label: 'Input Stok Log', short: 'Log', icon: TreePine, mod: 'log', show: logPage, dot: pendingLog },
         { to: '/laporan-stok-log', label: 'Laporan Stok Log', short: 'Lap. Log', icon: FileSpreadsheet, mod: 'lgap', show: canLaporanLog },
+      ]),
+    },
+    {
+      id: 'hrd', label: 'HRD', icon: IdCard, mod: 'hfb',
+      items: pick([
+        ...DEPTS.map((d) => ({ to: d.path, label: `Kehadiran ${d.nama}`, short: d.nama, icon: PAGE_META[d.path].icon, mod: d.mod, show: hrdPage, dot: pendingHrd[d.id] })),
+        { to: '/hrd/borongan', label: 'Borongan', short: 'Borongan', icon: Coins, mod: 'hbr', show: hrdPage },
+        { to: '/laporan-hrd', label: 'Laporan HRD', short: 'Lap. HRD', icon: FileSpreadsheet, mod: 'hlap', show: hrdPage },
+        { to: '/pengaturan-hrd', label: 'Pengaturan HRD', short: 'Pengaturan', icon: SlidersHorizontal, mod: 'hset', show: hrdPage },
       ]),
     },
     { id: 'user', items: pick([{ to: '/users', label: 'Manajemen User', short: 'User', icon: Users, mod: 'user', show: canManageUsers }]) },
@@ -458,13 +512,15 @@ export default function AppLayout({ user, onLogout, onUserUpdate }) {
   const bnCollapsed = new Set();
   const bnCount = () => bnSections.reduce((n, sec) => n + (bnCollapsed.has(sec.id) ? 1 : sec.items.length), 0);
   // Gabungkan grup yang paling banyak halamannya lebih dulu, berhenti begitu muat
-  bnSections.filter((sec) => sec.id === 'gud' || sec.id === 'prod')
+  bnSections.filter((sec) => ['gud', 'prod', 'hrd'].includes(sec.id))
     .sort((x, y) => y.items.length - x.items.length)
     .forEach((sec) => {
       if (bnCount() > BN_MAX && sec.items.length > 1) bnCollapsed.add(sec.id);
     });
+  // Masih lebih dari 5 (admin / owner): Manajemen User cukup lewat menu samping & menu akun di kanan atas
+  const bnTanpaUser = bnCount() > BN_MAX;
   const bottomItems = bnSections.flatMap((sec) => {
-    if (!sec.items.length) return [];
+    if (!sec.items.length || (sec.id === 'user' && bnTanpaUser)) return [];
     if (!bnCollapsed.has(sec.id)) return sec.items;
     return [{ group: sec.id, label: sec.label, short: sec.label, icon: sec.icon, mod: sec.mod, items: sec.items, dot: sec.items.some((i) => i.dot) }];
   });
@@ -621,6 +677,9 @@ export default function AppLayout({ user, onLogout, onUserUpdate }) {
                   <button type="button" role="menuitem" className="menu-item" onClick={() => { setMenuOpen(false); openTheme(); }}>
                     <Palette size={17} /> Tema Tampilan
                   </button>
+                  <button type="button" role="menuitem" className="menu-item" onClick={() => { setMenuOpen(false); setMaskotOn(!maskotOn); }}>
+                    {maskotOn ? <><EyeOff size={17} /> Sembunyikan Groot</> : <><Eye size={17} /> Tampilkan Groot</>}
+                  </button>
                   {canManageUsers && (
                     <button type="button" role="menuitem" className="menu-item" onClick={() => goTo('/users')}>
                       <Users size={17} /> Manajemen User
@@ -719,6 +778,8 @@ export default function AppLayout({ user, onLogout, onUserUpdate }) {
           );
         })}
       </nav>
+
+      <Maskot path={location.pathname} />
 
       {leaveTarget && (
         <div className="modal-backdrop" role="presentation" onMouseDown={() => setLeaveTarget(null)}>

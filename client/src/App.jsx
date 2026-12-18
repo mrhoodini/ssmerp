@@ -12,9 +12,14 @@ import MasterGudangPage from './pages/MasterGudangPage';
 import TransaksiInputPage from './pages/TransaksiInputPage';
 import LaporanGudangPage from './pages/LaporanGudangPage';
 import StokPlyVeneerPage from './pages/StokPlyVeneerPage';
+import StokVeneerCorePage from './pages/StokVeneerCorePage';
 import LaporanStokPlyVeneerPage from './pages/LaporanStokPlyVeneerPage';
 import StokLogPage from './pages/StokLogPage';
 import LaporanStokLogPage from './pages/LaporanStokLogPage';
+import HrdDepartemenPage from './pages/HrdDepartemenPage';
+import LaporanHrdPage from './pages/LaporanHrdPage';
+import PengaturanHrdPage from './pages/PengaturanHrdPage';
+import BoronganPage from './pages/BoronganPage';
 import ProfilePage from './pages/ProfilePage';
 import UserProfilePage from './pages/UserProfilePage';
 import Toaster from './components/Toaster';
@@ -25,6 +30,7 @@ import { HOME_PREF_KEY } from './lib/api';
 import { notifyLogout } from './lib/presence';
 import { accessOf, defaultHome } from './lib/roles';
 import { syncTheme } from './lib/theme';
+import { DEPTS } from './lib/hrd';
 
 // Halaman awal setelah login (bisa diatur per perangkat di halaman Profil). Tanpa pilihan / pilihan
 // tidak boleh dibuka -> halaman awal bawaan role: Dashboard, atau untuk Master Gudang / Gudang Masuk /
@@ -43,9 +49,11 @@ function homeFor(user) {
     '/laporan-gudang': a.canLaporanGudang,
     '/stok-plywood': a.plywoodPage,
     '/stok-veneer': a.veneerPage,
+    '/stok-veneer-core': a.corePage,
     '/laporan-stok-ply-veneer': a.canLaporanPlyVeneer,
     '/input-stok-log': a.logPage,
     '/laporan-stok-log': a.canLaporanLog,
+    ...Object.fromEntries([...DEPTS.map((d) => d.path), '/hrd/borongan', '/laporan-hrd', '/pengaturan-hrd'].map((p) => [p, a.hrdPage])),
     '/users': a.canManageUsers,
   };
   return pref && allowed[pref] ? pref : defaultHome(user);
@@ -102,7 +110,7 @@ export default function App() {
     );
   }
 
-  const { canDashboard, canInput, canViewLaporan, canManageUsers, canMasterGudang, masukCreate, keluarCreate, canLaporanGudang, plywoodPage, veneerPage, canLaporanPlyVeneer, logPage, canLaporanLog } = accessOf(user);
+  const { canDashboard, canInput, canViewLaporan, canManageUsers, canMasterGudang, masukCreate, keluarCreate, canLaporanGudang, plywoodPage, veneerPage, corePage, canLaporanPlyVeneer, logPage, canLaporanLog, hrdPage } = accessOf(user);
   // Halaman yang tidak boleh dibuka -> kembali ke halaman awal role ini (bukan selalu Dashboard)
   const home = defaultHome(user);
   const deny = <Navigate to={home} replace />;
@@ -154,12 +162,20 @@ export default function App() {
               path="/stok-veneer"
               element={veneerPage ? <StokPlyVeneerPage key="veneer" jenis="veneer" /> : deny}
             />
+            <Route path="/stok-veneer-core" element={corePage ? <StokVeneerCorePage /> : deny} />
             <Route
               path="/laporan-stok-ply-veneer"
               element={canLaporanPlyVeneer ? <LaporanStokPlyVeneerPage /> : deny}
             />
             <Route path="/input-stok-log" element={logPage ? <StokLogPage /> : deny} />
             <Route path="/laporan-stok-log" element={canLaporanLog ? <LaporanStokLogPage /> : deny} />
+            {/* HRD: satu halaman untuk empat departemen (key -> isian tidak terbawa antar departemen) */}
+            {DEPTS.map((d) => (
+              <Route key={d.id} path={d.path} element={hrdPage ? <HrdDepartemenPage key={d.id} dept={d.id} /> : deny} />
+            ))}
+            <Route path="/hrd/borongan" element={hrdPage ? <BoronganPage /> : deny} />
+            <Route path="/laporan-hrd" element={hrdPage ? <LaporanHrdPage /> : deny} />
+            <Route path="/pengaturan-hrd" element={hrdPage ? <PengaturanHrdPage /> : deny} />
             <Route
               path="/users"
               element={canManageUsers ? <UsersPage /> : deny}

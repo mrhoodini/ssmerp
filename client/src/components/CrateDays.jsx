@@ -1,19 +1,22 @@
 import { useEffect, useState } from 'react';
 import { Search, Trash2, Truck, Undo2, X, AlertTriangle } from 'lucide-react';
 import { fmtTanggal } from '../lib/gudang';
-import { AGING_CATS, agingClass, fmtInt, fmtM3, fmtTebal } from '../lib/plyVeneer';
+import { AGING_CATS, agingClass, fmtInt, fmtM3, fmtTebal, ASAL, TUJUAN } from '../lib/plyVeneer';
 import DayGroups, { usePilihan } from './DayGroups';
 
-// Crate per tanggal (halaman Input Stok Plywood / Veneer): tombol Edit untuk satu tanggal sekaligus,
-// tombol Keluarkan / Batal keluar / Hapus tetap per crate. Crate yang sudah keluar dikelompokkan per tanggal keluar.
+// Crate per tanggal (halaman Input Stok Plywood / Veneer): tombol Edit untuk satu tanggal sekaligus, Batal keluar / Hapus
+// per crate. Keluarkan: centang dulu crate-nya, lalu tombol besar "Keluarkan" muncul di bawah layar.
+// Crate yang sudah keluar dikelompokkan per tanggal keluar.
+// gabung (Laporan): tanpa pilihan Stok / Out, semua crate langsung tampil bersama.
 export default function CrateDays({
-  jenis, grades = [], tebalList = [], reloadKey = 0, initial = {}, canEdit = false, canEditOut = false, onEditDay, onDelete, onKeluar, onBatal,
+  jenis, grades = [], kayuList = [], tebalList = [], reloadKey = 0, initial = {}, canEdit = false, canEditOut = false, gabung = false, onEditDay, onDelete, onKeluar, onBatal,
 }) {
-  const [status, setStatus] = useState(initial.status || 'stok');
+  const [status, setStatus] = useState(gabung ? 'semua' : initial.status || 'stok');
   const [qInput, setQInput] = useState(initial.cari || '');
   const [q, setQ] = useState(initial.cari || '');
   const [tgl, setTgl] = useState(initial.tanggal || '');
   const [grade, setGrade] = useState('');
+  const [kayu, setKayu] = useState('');
   const [tebal, setTebal] = useState('');
   const [kategori, setKategori] = useState(initial.kategori || '');
   const [dup, setDup] = useState(Boolean(initial.dup));
@@ -27,11 +30,12 @@ export default function CrateDays({
   }, [qInput]);
 
   const stokSaja = status === 'stok';
-  const saring = { q, tgl, grade, tebal, kategori: stokSaja ? kategori : '', dup: stokSaja && dup ? '1' : '' };
+  const saringStok = stokSaja || gabung; // filter umur & nomor dobel hanya mengenai crate yang masih di gudang
+  const saring = { q, tgl, grade, kayu, tebal, kategori: saringStok ? kategori : '', dup: saringStok && dup ? '1' : '' };
   const filtered = Object.values(saring).some(Boolean);
   const isi = Object.entries({ status, ...saring }).filter(([, v]) => v);
   const query = new URLSearchParams([...isi, ['sort', sort]]).toString();
-  const resetFilters = () => { setQInput(''); setQ(''); setTgl(''); setGrade(''); setTebal(''); setKategori(''); setDup(false); };
+  const resetFilters = () => { setQInput(''); setQ(''); setTgl(''); setGrade(''); setKayu(''); setTebal(''); setKategori(''); setDup(false); };
 
   // Crate Stok diubah oleh canEdit; crate yang sudah keluar (Out) hanya oleh canEditOut (Manager / Owner / Admin)
   const canRow = (r) => (r.status === 'Out' ? canEditOut : canEdit);
@@ -57,6 +61,7 @@ export default function CrateDays({
               <th>Nomor Crate</th>
               {perKeluar && <th>Tgl Produksi</th>}
               <th className="num">Tebal (mm)</th>
+              {kayuList.length > 0 && <th>Jenis Kayu</th>}
               <th>Grade</th>
               <th className="num">Isi (pcs)</th>
               <th className="num">m³</th>
@@ -74,10 +79,12 @@ export default function CrateDays({
                 )}
                 <td data-label="Nomor Crate">
                   <b className="pv-crate">{r.no_crate}</b>
+                  {ASAL[jenis]?.[r.asal] && <div className="pv-ket">dari {ASAL[jenis][r.asal]}</div>}
                   {r.keterangan && <div className="pv-ket" title={r.keterangan}>{r.keterangan}</div>}
                 </td>
                 {perKeluar && <td data-label="Tgl Produksi">{r.tgl_produksi ? fmtTanggal(r.tgl_produksi) : <span className="pv-missing">belum diisi</span>}</td>}
                 <td data-label="Tebal (mm)" className="num">{fmtTebal(r.tebal)}</td>
+                {kayuList.length > 0 && <td data-label="Jenis Kayu">{r.jenis_kayu ? <span className={`pv-kayu k-${String(r.jenis_kayu).toLowerCase()}`}>{r.jenis_kayu}</span> : <span className="pv-missing">belum diisi</span>}</td>}
                 <td data-label="Grade"><span className="mg-pill">{r.grade}</span></td>
                 <td data-label="Isi (pcs)" className="num">{fmtInt(r.isi)}</td>
                 <td data-label="m³" className="num">{fmtM3(r.kubikasi)}</td>
@@ -87,16 +94,13 @@ export default function CrateDays({
                     <span className={`pv-aging ${r.kategori ? agingClass(r.kategori) : ''}`} title={r.kategori || ''}>{fmtInt(r.aging)} hari</span>
                   )}
                   {r.tgl_keluar && !perKeluar && <div className="pv-ket">keluar {fmtTanggal(r.tgl_keluar)}</div>}
+                  {r.tgl_keluar && TUJUAN[jenis][r.tujuan_keluar] && <div className="pv-ket">ke <b>{TUJUAN[jenis][r.tujuan_keluar]}</b></div>}
                 </td>
                 {showActions && (
                   <td data-label="Aksi" className="u-act-col">
                     {canRow(r) ? (
                       <div className="u-actions gd-day-actions">
-                        {r.status === 'Stok' ? (
-                          <button type="button" className="btn btn-secondary btn-sm" onClick={() => onKeluar([r])} title={`Isi tanggal keluar crate ${r.no_crate}`}>
-                            <Truck size={14} /> Keluarkan
-                          </button>
-                        ) : (
+                        {r.status === 'Out' && (
                           <button type="button" className="btn btn-secondary btn-sm" onClick={() => onBatal([r])} title={`Kembalikan crate ${r.no_crate} ke stok`}>
                             <Undo2 size={14} /> Batal keluar
                           </button>
@@ -119,11 +123,13 @@ export default function CrateDays({
   return (
     <div className="pv-table-card">
       <div className="pv-filters">
-        <div className="chip-row pv-status" role="group" aria-label="Status crate">
-          {[['stok', 'Masih di gudang (Stok)'], ['out', 'Sudah keluar (Out)'], ['semua', 'Semua']].map(([v, label]) => (
-            <button key={v} type="button" className={`chip ${status === v ? 'active' : ''}`} onClick={() => setStatus(v)}>{label}</button>
-          ))}
-        </div>
+        {!gabung && (
+          <div className="chip-row pv-status" role="group" aria-label="Status crate">
+            {[['stok', 'Masih di gudang (Stok)'], ['out', 'Sudah keluar (Out)'], ['semua', 'Semua']].map(([v, label]) => (
+              <button key={v} type="button" className={`chip ${status === v ? 'active' : ''}`} onClick={() => setStatus(v)}>{label}</button>
+            ))}
+          </div>
+        )}
         <div className="pv-filter-row">
           <div className="field-wrap u-search pv-search">
             <Search size={15} className="field-icon" />
@@ -136,11 +142,17 @@ export default function CrateDays({
             <option value="">Semua grade</option>
             {grades.map((g) => <option key={g} value={g}>{g}</option>)}
           </select>
+          {kayuList.length > 0 && (
+            <select className="input" value={kayu} onChange={(e) => setKayu(e.target.value)} aria-label="Filter jenis kayu">
+              <option value="">Semua jenis kayu</option>
+              {kayuList.map((k) => <option key={k} value={k}>{k}</option>)}
+            </select>
+          )}
           <select className="input" value={tebal} onChange={(e) => setTebal(e.target.value)} aria-label="Filter tebal">
             <option value="">Semua tebal</option>
             {tebalList.map((t) => <option key={t.tebal} value={t.tebal}>{fmtTebal(t.tebal)} mm</option>)}
           </select>
-          {stokSaja && (
+          {saringStok && (
             <select className="input" value={kategori} onChange={(e) => setKategori(e.target.value)} aria-label="Filter umur stok">
               <option value="">Semua umur</option>
               {AGING_CATS.map((c) => <option key={c.filter} value={c.filter}>{c.key}</option>)}
@@ -166,20 +178,8 @@ export default function CrateDays({
         <span><b>{fmtInt(total?.totalPcs || 0)}</b> pcs</span>
         <span><b>{fmtM3(total?.totalM3 || 0)}</b> m³</span>
         <span className="u-muted">dikelompokkan per {apa}</span>
+        {canEdit && status !== 'out' && pilih.rows.length === 0 && <span className="pv-hint"><Truck size={14} /> Untuk mengeluarkan: centang dulu nomor crate-nya.</span>}
       </div>
-
-      {pilih.rows.length > 0 && (
-        <div className="pv-selbar" role="region" aria-label="Crate dipilih">
-          <b>{fmtInt(pilih.rows.length)} crate dipilih</b>
-          {selStok.length > 0 && (
-            <button type="button" className="btn btn-primary btn-sm" onClick={() => onKeluar(selStok)}><Truck size={14} /> Keluarkan {selStok.length} crate</button>
-          )}
-          {selOut.length > 0 && (
-            <button type="button" className="btn btn-secondary btn-sm" onClick={() => onBatal(selOut)}><Undo2 size={14} /> Batal keluar {selOut.length} crate</button>
-          )}
-          <button type="button" className="btn btn-secondary btn-sm" onClick={pilih.clear}><X size={14} /> Batal pilih</button>
-        </div>
-      )}
 
       <DayGroups
         hariUrl={`/api/ply-veneer/${jenis}/hari`}
@@ -210,6 +210,22 @@ export default function CrateDays({
       >
         {tabel}
       </DayGroups>
+
+      {pilih.rows.length > 0 && (
+        <>
+          <div className="pv-floatbar-space" />
+          <div className="pv-floatbar" role="region" aria-label="Crate dipilih">
+            <span><b>{fmtInt(pilih.rows.length)}</b> crate dipilih</span>
+            <button type="button" className="btn btn-secondary" onClick={pilih.clear}><X size={16} /> Batal pilih</button>
+            {selOut.length > 0 && (
+              <button type="button" className="btn btn-secondary" onClick={() => onBatal(selOut)}><Undo2 size={16} /> Batal keluar {selOut.length} crate</button>
+            )}
+            {selStok.length > 0 && (
+              <button type="button" className="btn btn-primary pv-floatbar-go" onClick={() => onKeluar(selStok)}><Truck size={20} /> Keluarkan {fmtInt(selStok.length)} crate</button>
+            )}
+          </div>
+        </>
+      )}
     </div>
   );
 }

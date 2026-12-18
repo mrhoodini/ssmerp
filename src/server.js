@@ -13,11 +13,13 @@ const dashboardRoutes = require('./routes/dashboardRoutes');
 const gudangRoutes = require('./routes/gudangRoutes');
 const importRoutes = require('./routes/importRoutes');
 const plyVeneerRoutes = require('./routes/plyVeneerRoutes');
+const veneerCoreRoutes = require('./routes/veneerCoreRoutes');
 const logRoutes = require('./routes/logRoutes');
+const hrdRoutes = require('./routes/hrdRoutes');
 const { ensurePeriodeCurrent } = require('./utils/stokPeriode');
 const {
   ensureAuditColumns, ensureUserColumns, ensureGudangTables, ensureTransaksiTables, ensurePeriodeTables, ensureAktivitasTable,
-  ensurePlyVeneerTables, ensureLogTables,
+  ensurePlyVeneerTables, ensureVeneerCoreTables, ensureLogTables, ensureHrdTables,
 } = require('./config/migrate');
 
 // Berhenti lebih awal kalau konfigurasi keamanan belum benar
@@ -85,7 +87,11 @@ app.use('/api/gudang', gudangRoutes);
 app.use('/api/import', importRoutes);
 // Inventory Ply & Veneer (stok crate Plywood & Veneer) — juga di atas produksiRoutes
 app.use('/api/ply-veneer', plyVeneerRoutes);
+// Veneer Core basah / kering / jadi (stok per crate + daftar supplier)
+app.use('/api/veneer-core', veneerCoreRoutes);
 app.use('/api/log', logRoutes);
+// HRD (kehadiran, lembur & upah)
+app.use('/api/hrd', hrdRoutes);
 app.use('/api', produksiRoutes);
 
 // 404 untuk route API yang tidak ada
@@ -147,7 +153,9 @@ ensureAuditColumns()
   .then(() => ensurePeriodeTables())
   .then(() => ensureAktivitasTable())
   .then(() => ensurePlyVeneerTables())
+  .then(() => ensureVeneerCoreTables())
   .then(() => ensureLogTables())
+  .then(() => ensureHrdTables())
   .then(() => ensurePeriodeCurrent())
   .then(() => {
     // Cek pergantian bulan tiap 15 menit: tanggal 1 -> Qty Awal Master Gudang = stok akhir bulan lalu

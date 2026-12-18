@@ -36,7 +36,9 @@ const MODS = {
   gud: ['#a21caf', '#e879f9', '#d946ef'], gin: ['#047857', '#34d399', '#10b981'], gout: ['#c2410c', '#fb923c', '#f97316'],
   glap: ['#4338ca', '#818cf8', '#6366f1'], ply: ['#92400e', '#f59e0b', '#d97706'], ven: ['#3f6212', '#84cc16', '#65a30d'],
   plap: ['#1d3a5e', '#7fa8de', '#3f6fb5'], log: ['#78350f', '#e0913f', '#b45309'], lgap: ['#115e59', '#2dd4bf', '#0d9488'],
-  tema: ['#be185d', '#f472b6', '#ec4899'],
+  tema: ['#be185d', '#f472b6', '#ec4899'], vco: ['#7e22ce', '#c084fc', '#a855f7'],
+  hfb: ['#0369a1', '#38bdf8', '#0ea5e9'], hcr: ['#7e22ce', '#c084fc', '#a855f7'], hpl: ['#a16207', '#facc15', '#ca8a04'],
+  hsp: ['#0f766e', '#2dd4bf', '#14b8a6'], hbr: ['#b45309', '#fbbf24', '#d97706'], hlap: ['#9f1239', '#fb7185', '#e11d48'], hset: ['#475569', '#94a3b8', '#64748b'],
 };
 // Warna arti (hijau = baik, merah = bahaya, dst.) untuk mode Gelap: [dasar, tulisan]
 const HUES = {

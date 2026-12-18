@@ -75,7 +75,7 @@ export function findEditDraftId(type) {
 // Draft input baru disimpan halaman dengan key `${prefix}<tanggal>_<shift>`.
 // Semua tulis/hapus lewat saveNewDraft / clearNewDraft supaya menu samping langsung ikut berubah
 // (tidak perlu pindah halaman dulu) dan tanda kuning hanya muncul kalau draft benar-benar berisi data.
-const NEW_DRAFT_PREFIXES = ['ssmerp_draft_produksi_', 'ssmerp_draft_wip_', 'ssmerp_draft_gudang_masuk_', 'ssmerp_draft_gudang_keluar_', 'ssmerp_draft_plyveneer_', 'ssmerp_draft_stoklog_'];
+const NEW_DRAFT_PREFIXES = ['ssmerp_draft_produksi_', 'ssmerp_draft_wip_', 'ssmerp_draft_gudang_masuk_', 'ssmerp_draft_gudang_keluar_', 'ssmerp_draft_plyveneer_', 'ssmerp_draft_stoklog_', 'ssmerp_draft_hrd_'];
 const SKIP_TOP = new Set(['tanggal', 'shift', 'catatan']);
 
 // true kalau ada isian bermakna (teks tidak kosong / angka > 0). tanggal, shift & catatan tidak dihitung.

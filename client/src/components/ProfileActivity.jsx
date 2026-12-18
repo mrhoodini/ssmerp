@@ -1,6 +1,6 @@
 import { Link } from 'react-router-dom';
 import { Activity, ChevronRight, ClipboardList } from 'lucide-react';
-import { ACTIVITY_ICON, describeActivity, activityTarget, waktuRelatif } from '../lib/activityText';
+import { ACTIVITY_ICON, describeActivity, activityTarget, isCore, waktuRelatif } from '../lib/activityText';
 import { accessOf, rolesOf } from '../lib/roles';
 
 const ICON_CLASS = { produksi: 'prod', wip: 'wip', masuk: 'masuk', keluar: 'keluar', master: 'master', kode: 'master' };
@@ -50,10 +50,15 @@ export default function ProfileActivity({ info, person, self, viewer }) {
       if (i.jenis === 'plywood' ? va.plywoodPage : va.veneerPage) return { ...activityTarget(i), title: `Buka Input Stok ${i.jenis === 'plywood' ? 'Plywood' : 'Veneer'}` };
       return va.canLaporanPlyVeneer ? { to: '/laporan-stok-ply-veneer', state: { plyVeneer: { jenis: i.jenis } }, title: 'Lihat di Laporan Stok Ply & Veneer' } : null;
     }
+    if (isCore(i.jenis)) {
+      if (va.corePage) return { ...activityTarget(i), title: 'Buka Input Stok Veneer Core' };
+      return va.canLaporanPlyVeneer ? { to: '/laporan-stok-ply-veneer', state: { plyVeneer: { jenis: 'core' } }, title: 'Lihat di Laporan Stok Ply & Veneer' } : null;
+    }
     if (i.jenis === 'log') {
       if (va.logPage) return { ...activityTarget(i), title: 'Buka Input Stok Log' };
       return va.canLaporanLog ? { to: '/laporan-stok-log', title: 'Lihat di Laporan Stok Log' } : null;
     }
+    if (i.jenis === 'hrd') return va.hrdPage ? { ...activityTarget(i), title: 'Buka di HRD' } : null;
     return va.canMasterGudang ? { ...activityTarget(i), title: 'Lihat di Master Gudang' } : null;
   };
 

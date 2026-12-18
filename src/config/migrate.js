@@ -58,6 +58,12 @@ async function ensureUserColumns() {
     SET roles = array_replace(roles, 'operator', 'produksi')
     WHERE 'operator' = ANY(roles)
   `);
+  // Role "Stok Veneer Core" digabung ke "Stok Veneer" (satu role untuk Veneer F/B dan Veneer Core)
+  await pool.query(`
+    UPDATE users
+    SET roles = CASE WHEN 'stok_veneer' = ANY(roles) THEN array_remove(roles, 'stok_core') ELSE array_replace(roles, 'stok_core', 'stok_veneer') END
+    WHERE 'stok_core' = ANY(roles)
+  `);
   await pool.query(`UPDATE users SET role = roles[1] WHERE role IS DISTINCT FROM roles[1]`);
   await pool.query(`ALTER TABLE users ALTER COLUMN role SET DEFAULT 'produksi'`);
 }
@@ -235,6 +241,31 @@ async function ensurePlyVeneerTables() {
       updated_by_name TEXT
     )
   `);
+  // Jenis kayu (hanya Plywood): daftar dikelola di Input Stok Plywood; awalnya Sengon / Kruing / Mahoni.
+  await pool.query(`
+    CREATE TABLE IF NOT EXISTS ply_veneer_kayu (
+      id         SERIAL PRIMARY KEY,
+      jenis      TEXT NOT NULL DEFAULT 'plywood' CHECK (jenis = 'plywood'),
+      nama       TEXT NOT NULL,
+      urutan     INTEGER NOT NULL DEFAULT 0,
+      created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+    )
+  `);
+  await pool.query('CREATE UNIQUE INDEX IF NOT EXISTS ply_veneer_kayu_nama_uq ON ply_veneer_kayu (jenis, lower(nama))');
+  if (!(await pool.query('SELECT 1 FROM ply_veneer_kayu LIMIT 1')).rowCount) {
+    await pool.query("INSERT INTO ply_veneer_kayu (nama, urutan) VALUES ('Sengon', 1), ('Kruing', 2), ('Mahoni', 3) ON CONFLICT DO NOTHING");
+  }
+  // Crate Plywood lama dianggap Sengon (sekali, saat kolom dibuat).
+  const adaKayu = await pool.query("SELECT 1 FROM information_schema.columns WHERE table_name = 'ply_veneer_crate' AND column_name = 'jenis_kayu'");
+  if (!adaKayu.rowCount) {
+    await pool.query('ALTER TABLE ply_veneer_crate ADD COLUMN jenis_kayu TEXT');
+    await pool.query("UPDATE ply_veneer_crate SET jenis_kayu = 'Sengon' WHERE jenis = 'plywood'");
+  }
+  // Asal crate (produksi / rework / retur) dan tujuan keluar. Data lama dibiarkan kosong.
+  await pool.query('ALTER TABLE ply_veneer_crate ADD COLUMN IF NOT EXISTS asal TEXT');
+  await pool.query('ALTER TABLE ply_veneer_crate ADD COLUMN IF NOT EXISTS tujuan_keluar TEXT');
+  // Diisi hanya untuk crate dari tombol "Stok Awal": tanggal 1 bulan itu (dihitung stok awal, bukan penerimaan).
+  await pool.query('ALTER TABLE ply_veneer_crate ADD COLUMN IF NOT EXISTS stok_awal DATE');
   await pool.query('CREATE INDEX IF NOT EXISTS ply_veneer_crate_jenis_keluar_idx ON ply_veneer_crate (jenis, tgl_keluar)');
   await pool.query('CREATE INDEX IF NOT EXISTS ply_veneer_crate_no_idx ON ply_veneer_crate (jenis, upper(no_crate))');
   for (const [jenis, list] of Object.entries(DEFAULT_GRADES)) {
@@ -246,6 +277,77 @@ async function ensurePlyVeneerTables() {
         [jenis, list[i], i + 1]
       );
     }
+  }
+}
+
+// Veneer Core (basah, kering, jadi): stok per crate seperti sheet "AGING STOK", dan daftar supplier seperti sheet "Setup" di Excel
+// Laporan Mutasi Veneer SSM. Kubikasi, status & umur stok tidak disimpan (lihat utils/veneerCore.js).
+//  - kode supplier = satu supplier + jenis + ukuran (B4X4002 = Makmur Santosa, basah, 4X4), jadi satu supplier bisa punya beberapa kode
+//  - crate basah & kering wajib punya supplier; core jadi boleh kosong (produksi sendiri) dan punya grade
+//  - isi = jumlah aktual (dipakai menghitung stok), isi_invoice = jumlah di surat jalan supplier (boleh kosong)
+const CORE_SUPPLIER_AWAL = {
+  K4X8: ['ALBASIA KARUNIA ABADI, CV', 'MITRA PASIR DATAR LESTARI, PT', 'MITRA PERSADA 2, PK', 'MITRA JAYA LESTARI SALOPA, CV', 'KARYA BHAKTI MANUNGGAL', 'ALAM SENGON ABADI'],
+  K4X4: ['MITRA PASIR DATAR LESTARI, PT', 'MITRA PERSADA 2, PK', 'KARYA BHAKTI MANUNGGAL', 'MITRA JAYA LESTARI SALOPA, CV', 'SAMSIADI', 'ALBASIA KARUNIA ABADI, CV', 'ALAM SENGON ABADI', 'IPKS',
+    'PRIMA DAYA SENTOSA, CV', 'KARUNIA ABADI', 'CAHAYA ABADI, CV', 'BERKAH ANUGERAH, CV'],
+  B4X8: ['MAKMUR SANTOSA, UD', 'GUNUNG KAYU MAS, CV', 'DUA DELAPAN LESTARI, CV', 'MITRA JAYA LESTARI SALOPA, CV', 'SUMBER KAYU MAS, UD'],
+  B4X4: ['DUA DELAPAN LESTARI, CV', 'MAKMUR SANTOSA, UD', 'GUNUNG KAYU MAS, CV', 'PUTRA ALBA MANDIRI, CV', 'BOCAH GUNUNG', 'LUGAS, PK', 'MANDIRI DANASRI, TB', 'ALAM SENGON ABADI', 'PUTRA JAYA MANDIRI, UD',
+    'SAMJAYA, UD', 'SUMBER KAYU MAS, UD', 'DEDE MUHAEMIN, PK', 'MAKMUR JAYA ABADI, CV', 'SEMESTA PERMANA SEJAHTERA, CV', 'AURA SETIA KAWAN LESTARI, PT', 'SURYAMAS JAYA ABADI, PT', 'MITRA ALBA WONOSOBO, UD',
+    'GENERASI TERUS DJAYA, UD', 'KARYA ABADI MULYA, CV', 'SENGON BALAP, UD'],
+  J4X8: ['SUMBER GRAHA SEJAHTERA, PT'],
+};
+async function ensureVeneerCoreTables() {
+  await pool.query(`
+    CREATE TABLE IF NOT EXISTS veneer_core_supplier (
+      id              SERIAL PRIMARY KEY,
+      jenis           TEXT NOT NULL CHECK (jenis IN ('basah', 'kering', 'jadi')),
+      ukuran          TEXT NOT NULL CHECK (ukuran IN ('4X4', '4X8')),
+      kode            TEXT NOT NULL,
+      nama            TEXT NOT NULL,
+      created_at      TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+      created_by_name TEXT,
+      CHECK (jenis <> 'jadi' OR ukuran = '4X8')
+    )
+  `);
+  await pool.query('CREATE UNIQUE INDEX IF NOT EXISTS veneer_core_supplier_kode_uq ON veneer_core_supplier (upper(kode))');
+  await pool.query(`
+    CREATE TABLE IF NOT EXISTS veneer_core_crate (
+      id              SERIAL PRIMARY KEY,
+      jenis           TEXT NOT NULL CHECK (jenis IN ('basah', 'kering', 'jadi')),
+      no_crate        TEXT NOT NULL,
+      tgl_masuk       DATE NOT NULL,
+      supplier_id     INTEGER REFERENCES veneer_core_supplier (id) ON DELETE RESTRICT,
+      ukuran          TEXT NOT NULL CHECK (ukuran IN ('4X4', '4X8')),
+      tebal           NUMERIC(8,2) NOT NULL,
+      grade           TEXT,
+      isi_invoice     INTEGER,
+      isi             INTEGER NOT NULL CHECK (isi > 0),
+      tgl_keluar      DATE,
+      keterangan      TEXT,
+      stok_awal       DATE,
+      created_at      TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+      created_by      INTEGER,
+      created_by_name TEXT,
+      updated_at      TIMESTAMPTZ,
+      updated_by      INTEGER,
+      updated_by_name TEXT,
+      CHECK (jenis = 'jadi' OR supplier_id IS NOT NULL),
+      CHECK (jenis <> 'jadi' OR (ukuran = '4X8' AND grade IS NOT NULL))
+    )
+  `);
+  await pool.query('CREATE INDEX IF NOT EXISTS veneer_core_crate_jenis_idx ON veneer_core_crate (jenis, tgl_keluar)');
+  await pool.query('CREATE INDEX IF NOT EXISTS veneer_core_crate_no_idx ON veneer_core_crate (jenis, upper(no_crate))');
+  // Isi awal dari sheet "Setup", hanya selama daftarnya masih kosong
+  if (!(await pool.query('SELECT 1 FROM veneer_core_supplier LIMIT 1')).rowCount) {
+    const HURUF = { B: 'basah', K: 'kering', J: 'jadi' };
+    const rows = Object.entries(CORE_SUPPLIER_AWAL).flatMap(([awalan, list]) => list.map((nama, i) => ({
+      jenis: HURUF[awalan[0]], ukuran: awalan.slice(1), kode: `${awalan}${String(i + 1).padStart(3, '0')}`, nama,
+    })));
+    await pool.query(
+      `INSERT INTO veneer_core_supplier (jenis, ukuran, kode, nama, created_by_name)
+       SELECT jenis, ukuran, kode, nama, 'Excel Setup' FROM jsonb_to_recordset($1::jsonb) AS x(jenis text, ukuran text, kode text, nama text)
+       ON CONFLICT DO NOTHING`,
+      [JSON.stringify(rows)]
+    );
   }
 }
 
@@ -377,7 +479,172 @@ async function ensureLogTables() {
   }
 }
 
+// HRD: karyawan, kehadiran harian, dan pengaturan upah (Excel "Monitoring Kehadiran dan Upah"). Jam kerja, lembur, dan upah
+// TIDAK disimpan — dihitung dari pengaturan yang berlaku di bulan itu (lihat utils/hrd.js).
+//  hrd_kehadiran.departemen / jabatan = departemen saat hari itu, jadi karyawan yang pindah departemen tetap terhitung benar.
+const UMK_AWAL = [
+  ['Kab. Purbalingga', 2474721], ['Kab. Banyumas', 2260000], ['Kab. Cilacap', 2479106], ['Kab. Banjarnegara', 2038005],
+  ['Kab. Kebumen', 2121947], ['Kota Semarang', 3243969], ['Kab. Kendal / Demak', 2760000],
+].map(([nama, umk]) => ({ nama, umk }));
+async function ensureHrdTables() {
+  await pool.query(`
+    CREATE TABLE IF NOT EXISTS hrd_karyawan (
+      id              SERIAL PRIMARY KEY,
+      nik             TEXT NOT NULL,
+      nama            TEXT NOT NULL,
+      departemen      TEXT NOT NULL CHECK (departemen IN ('veneer_fb', 'veneer_core', 'plywood', 'supporting')),
+      jabatan         TEXT NOT NULL DEFAULT '',
+      tgl_masuk       DATE,
+      tgl_keluar      DATE,
+      created_at      TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+      created_by      INTEGER,
+      created_by_name TEXT,
+      updated_at      TIMESTAMPTZ,
+      updated_by      INTEGER,
+      updated_by_name TEXT
+    )
+  `);
+  // jk = jenis kelamin (L / P), kelompok = kelompok kerja / shift (A, B, NS). Keduanya boleh kosong.
+  await pool.query("ALTER TABLE hrd_karyawan ADD COLUMN IF NOT EXISTS jk TEXT CHECK (jk IN ('L', 'P'))");
+  await pool.query("ALTER TABLE hrd_karyawan ADD COLUMN IF NOT EXISTS kelompok TEXT CHECK (kelompok IN ('A', 'B', 'NS'))");
+  // borongan = bagian yang upahnya per pcs (bukan per hari): boiler, press_core, repair_fb, repair_core. Kosong = upah harian.
+  // masa = tetap / training (training memakai UMK acuan training).
+  await pool.query("ALTER TABLE hrd_karyawan ADD COLUMN IF NOT EXISTS borongan TEXT CHECK (borongan IN ('boiler', 'press_core', 'repair_fb', 'repair_core'))");
+  await pool.query("ALTER TABLE hrd_karyawan ADD COLUMN IF NOT EXISTS masa TEXT NOT NULL DEFAULT 'tetap' CHECK (masa IN ('tetap', 'training'))");
+  await pool.query('CREATE UNIQUE INDEX IF NOT EXISTS hrd_karyawan_nik_uq ON hrd_karyawan (upper(nik))');
+  await pool.query(`
+    CREATE TABLE IF NOT EXISTS hrd_kehadiran (
+      id              SERIAL PRIMARY KEY,
+      tanggal         DATE NOT NULL,
+      karyawan_id     INTEGER NOT NULL REFERENCES hrd_karyawan(id) ON DELETE RESTRICT,
+      departemen      TEXT NOT NULL CHECK (departemen IN ('veneer_fb', 'veneer_core', 'plywood', 'supporting')),
+      jabatan         TEXT NOT NULL DEFAULT '',
+      status          TEXT NOT NULL CHECK (status IN ('H', 'S', 'I', 'C', 'A', 'L', 'K')),
+      masuk           TIME,
+      pulang          TIME,
+      created_at      TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+      created_by      INTEGER,
+      created_by_name TEXT,
+      updated_at      TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+      updated_by      INTEGER,
+      updated_by_name TEXT,
+      UNIQUE (karyawan_id, tanggal),
+      CHECK (status <> 'H' OR (masuk IS NOT NULL AND pulang IS NOT NULL))
+    )
+  `);
+  // Status K (Kecelakaan Kerja) ditambahkan belakangan: tabel lama perlu aturan status yang baru
+  await pool.query(`
+    DO $$ BEGIN
+      IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conrelid = 'hrd_kehadiran'::regclass AND contype = 'c'
+                        AND pg_get_constraintdef(oid) LIKE '%''K''%') THEN
+        ALTER TABLE hrd_kehadiran DROP CONSTRAINT IF EXISTS hrd_kehadiran_status_check;
+        ALTER TABLE hrd_kehadiran ADD CONSTRAINT hrd_kehadiran_status_check CHECK (status IN ('H', 'S', 'I', 'C', 'A', 'L', 'K'));
+      END IF;
+    END $$`);
+  // masa = status karyawan (tetap / training) PADA HARI ITU, supaya naik status di tengah bulan tidak mengubah hari sebelumnya
+  await pool.query("ALTER TABLE hrd_kehadiran ADD COLUMN IF NOT EXISTS masa TEXT NOT NULL DEFAULT 'tetap' CHECK (masa IN ('tetap', 'training'))");
+  await pool.query('CREATE INDEX IF NOT EXISTS hrd_kehadiran_tgl_idx ON hrd_kehadiran (tanggal, departemen)');
+  // Upah borongan (Boiler Borongan, Press Core, Repair Face Back, Repair Core). Yang dihitung hanya karyawan berstatus Hadir.
+  //  - boiler / press_core: total pcs per tanggal : jumlah karyawan Hadir di bagian itu x harga per pcs
+  //  - repair_fb / repair_core: total pcs per meja : jumlah karyawan yang ditempatkan di meja itu x harga per pcs
+  await pool.query(`
+    CREATE TABLE IF NOT EXISTS hrd_borongan_pcs (
+      tanggal         DATE NOT NULL,
+      line            TEXT NOT NULL CHECK (line IN ('boiler', 'press_core')),
+      pcs             NUMERIC(14,2) NOT NULL CHECK (pcs >= 0),
+      updated_at      TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+      updated_by      INTEGER,
+      updated_by_name TEXT,
+      PRIMARY KEY (tanggal, line)
+    )
+  `);
+  await pool.query(`
+    CREATE TABLE IF NOT EXISTS hrd_borongan_meja (
+      tanggal         DATE NOT NULL,
+      line            TEXT NOT NULL CHECK (line IN ('repair_fb', 'repair_core')),
+      meja            INTEGER NOT NULL CHECK (meja > 0),
+      pcs             NUMERIC(14,2) NOT NULL CHECK (pcs >= 0),
+      updated_at      TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+      updated_by      INTEGER,
+      updated_by_name TEXT,
+      PRIMARY KEY (tanggal, line, meja)
+    )
+  `);
+  await pool.query(`
+    CREATE TABLE IF NOT EXISTS hrd_borongan_tugas (
+      tanggal         DATE NOT NULL,
+      karyawan_id     INTEGER NOT NULL REFERENCES hrd_karyawan (id) ON DELETE CASCADE,
+      line            TEXT NOT NULL CHECK (line IN ('repair_fb', 'repair_core')),
+      meja            INTEGER NOT NULL CHECK (meja > 0),
+      updated_at      TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+      updated_by      INTEGER,
+      updated_by_name TEXT,
+      PRIMARY KEY (tanggal, karyawan_id)
+    )
+  `);
+  // Buku gaji: masa bayar yang dibuka & ditutup sendiri (lihat utils/hrdBuku.js). selesai kosong = sedang dibuka, hanya boleh satu.
+  // hasil = angka laporan saat buku ditutup, supaya gaji yang sudah dibayar tidak ikut berubah.
+  await pool.query(`
+    CREATE TABLE IF NOT EXISTS hrd_buku (
+      id              SERIAL PRIMARY KEY,
+      mulai           DATE NOT NULL UNIQUE,
+      selesai         DATE CHECK (selesai >= mulai),
+      dibuka_at       TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+      dibuka_oleh     TEXT,
+      ditutup_at      TIMESTAMPTZ,
+      ditutup_oleh    TEXT,
+      karyawan        INTEGER,
+      total           NUMERIC(16,0),
+      hasil           JSONB,
+      CHECK (ditutup_at IS NULL OR (selesai IS NOT NULL AND hasil IS NOT NULL))
+    )
+  `);
+  await pool.query('CREATE UNIQUE INDEX IF NOT EXISTS hrd_buku_terbuka_uq ON hrd_buku ((selesai IS NULL)) WHERE selesai IS NULL');
+  // berlaku = tanggal 1 bulan mulai berlaku. Nilai awal = sheet "Pengaturan" di Excel.
+  await pool.query(`
+    CREATE TABLE IF NOT EXISTS hrd_pengaturan (
+      berlaku         DATE PRIMARY KEY,
+      umk             NUMERIC(14,0) NOT NULL,
+      hari_pembagi    NUMERIC(5,1) NOT NULL CHECK (hari_pembagi > 0),
+      jam_masuk       TIME NOT NULL,
+      jam_pulang      TIME NOT NULL,
+      tarif_lembur    NUMERIC(14,2) NOT NULL,
+      potongan_alpa   NUMERIC(14,2) NOT NULL DEFAULT 0,
+      lembur_malam    BOOLEAN NOT NULL DEFAULT TRUE,
+      maks_umk        BOOLEAN NOT NULL DEFAULT FALSE,
+      dibayar         TEXT[] NOT NULL DEFAULT ARRAY['S', 'I', 'C', 'K'],
+      updated_at      TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+      updated_by      INTEGER,
+      updated_by_name TEXT
+    )
+  `);
+  await pool.query(`
+    INSERT INTO hrd_pengaturan (berlaku, umk, hari_pembagi, jam_masuk, jam_pulang, tarif_lembur, updated_by_name)
+    SELECT '2026-12-01', 2474721, 25, '07:30', '15:30', 15000, 'Excel Pengaturan'
+     WHERE NOT EXISTS (SELECT 1 FROM hrd_pengaturan)
+  `);
+  await pool.query("ALTER TABLE hrd_pengaturan ALTER COLUMN dibayar SET DEFAULT ARRAY['S', 'I', 'C', 'K']");
+  // UMK acuan training (kosong = sama dengan UMK acuan) dan harga borongan per pcs (dibagi jumlah orang yang kerja hari itu)
+  await pool.query('ALTER TABLE hrd_pengaturan ADD COLUMN IF NOT EXISTS umk_training NUMERIC(14,0)');
+  await pool.query('ALTER TABLE hrd_pengaturan ADD COLUMN IF NOT EXISTS h_boiler NUMERIC(14,2) NOT NULL DEFAULT 280');
+  await pool.query('ALTER TABLE hrd_pengaturan ADD COLUMN IF NOT EXISTS h_press_core NUMERIC(14,2) NOT NULL DEFAULT 280');
+  await pool.query('ALTER TABLE hrd_pengaturan ADD COLUMN IF NOT EXISTS h_repair_fb NUMERIC(14,2) NOT NULL DEFAULT 550');
+  await pool.query('ALTER TABLE hrd_pengaturan ADD COLUMN IF NOT EXISTS h_repair_core NUMERIC(14,2) NOT NULL DEFAULT 600');
+  await pool.query('CREATE TABLE IF NOT EXISTS hrd_setting (kunci TEXT PRIMARY KEY, nilai TEXT NOT NULL)');
+  // Sekali saja: pengaturan yang sudah ada ikut membayar Kecelakaan Kerja (setelah itu bisa diubah di Pengaturan HRD)
+  const sudahK = await pool.query("INSERT INTO hrd_setting (kunci, nilai) VALUES ('migrasi_status_k', '1') ON CONFLICT (kunci) DO NOTHING RETURNING kunci");
+  // Sekali saja: karyawan di bagian Boiler Borongan / Press Core / Repair F/B / Repair Core dijadikan karyawan borongan
+  const sudahB = await pool.query("INSERT INTO hrd_setting (kunci, nilai) VALUES ('migrasi_borongan', '1') ON CONFLICT (kunci) DO NOTHING RETURNING kunci");
+  if (sudahB.rowCount) {
+    await pool.query(`UPDATE hrd_karyawan SET borongan = CASE lower(trim(jabatan))
+        WHEN 'boiler borongan' THEN 'boiler' WHEN 'press core' THEN 'press_core' WHEN 'repair f/b' THEN 'repair_fb' WHEN 'repair core' THEN 'repair_core' END
+      WHERE lower(trim(jabatan)) IN ('boiler borongan', 'press core', 'repair f/b', 'repair core')`);
+  }
+  if (sudahK.rowCount) await pool.query("UPDATE hrd_pengaturan SET dibayar = array_append(dibayar, 'K') WHERE NOT ('K' = ANY(dibayar))");
+  await pool.query("INSERT INTO hrd_setting (kunci, nilai) VALUES ('umk_daerah', $1) ON CONFLICT (kunci) DO NOTHING", [JSON.stringify(UMK_AWAL)]);
+}
+
 module.exports = {
-  ensureLogTables, ensureAuditColumns, ensureUserColumns, ensureGudangTables, ensureTransaksiTables, ensurePeriodeTables, ensureAktivitasTable,
-  ensurePlyVeneerTables, DEFAULT_GRADES,
+  ensureHrdTables, ensureLogTables, ensureAuditColumns, ensureUserColumns, ensureGudangTables, ensureTransaksiTables, ensurePeriodeTables, ensureAktivitasTable,
+  ensurePlyVeneerTables, ensureVeneerCoreTables, DEFAULT_GRADES,
 };

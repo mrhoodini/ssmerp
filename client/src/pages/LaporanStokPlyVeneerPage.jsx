@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { Download, Loader2, Layers, SquareStack, Boxes, PackageCheck, Truck, LayoutDashboard, Table2, Tags,
-  CalendarDays, AlertTriangle, CheckCircle2, Pencil,
+  CalendarDays, AlertTriangle, CheckCircle2, Pencil, Grid2x2, Contact,
 } from 'lucide-react';
 import { apiJson, getSessionUser } from '../lib/api';
 import { accessOf } from '../lib/roles';
@@ -9,7 +9,9 @@ import { downloadFile, fmtTanggal } from '../lib/gudang';
 import { toast } from '../lib/toast';
 import { AGING_CATS, JENIS_INFO, agingClass, fmtInt, fmtM3 } from '../lib/plyVeneer';
 import PeriodFilter, { usePeriod } from '../components/PeriodFilter';
-import CrateTable from '../components/CrateTable';
+import CrateDays from '../components/CrateDays';
+import MutasiStok from '../components/MutasiStok';
+import LaporanCore from '../components/LaporanCore';
 
 const SECTIONS = [
   { id: 'ringkasan', label: 'Ringkasan Stok & Aging', icon: LayoutDashboard },
@@ -22,6 +24,7 @@ function Ringkasan({ s, jenis, isToday, onShowDup, onShowKategori }) {
   const kritisPct = `${(s.kritisPct * 100).toLocaleString('id-ID', { minimumFractionDigits: 1, maximumFractionDigits: 1 })}%`;
   return (
     <>
+      <MutasiStok m={s.mutasi} />
       <div className="u-stats pv-stats">
         <div><span className="u-stat-icon"><Boxes size={18} /></span><b>{fmtInt(s.totalCrateStok)}</b><small>Total crate stok<br /><span className="u-muted">Crate aktif di gudang</span></small></div>
         <div><span className="u-stat-icon ok"><Layers size={18} /></span><b>{fmtInt(s.totalPcsStok)}</b><small>Total pcs stok<br /><span className="u-muted">Pcs {info.label} {jenis === 'plywood' ? 'siap jual' : 'siap pakai & jual'}</span></small></div>
@@ -53,6 +56,29 @@ function Ringkasan({ s, jenis, isToday, onShowDup, onShowKategori }) {
         </div>
 
         <div className="pv-rekap-side">
+          {s.perKayu?.length > 0 && (
+            <div className="content-card card-pad">
+              <div className="pv-rekap-head">Rekapitulasi stok aktif per jenis kayu</div>
+              <div className="u-table-wrap">
+                <table className="stack-table u-table pv-rekap">
+                  <thead><tr><th>Jenis Kayu</th><th className="num">Jumlah Crate</th><th className="num">Total Isi (pcs)</th><th className="num">Total Kubikasi (m³)</th></tr></thead>
+                  <tbody>
+                    {s.perKayu.map((k) => (
+                      <tr key={k.kayu} className={k.crate ? '' : 'pv-zero'}>
+                        <td data-label="Jenis Kayu"><span className={`pv-kayu k-${k.kayu.toLowerCase()}`}>{k.kayu}</span></td>
+                        <td data-label="Jumlah Crate" className="num">{fmtInt(k.crate)}</td>
+                        <td data-label="Total Isi (pcs)" className="num">{fmtInt(k.pcs)}</td>
+                        <td data-label="Total Kubikasi (m³)" className="num">{fmtM3(k.m3)}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                  <tfoot>
+                    <tr><td>TOTAL</td><td className="num">{fmtInt(s.totalCrateStok)}</td><td className="num">{fmtInt(s.totalPcsStok)}</td><td className="num">{fmtM3(s.totalM3Stok)}</td></tr>
+                  </tfoot>
+                </table>
+              </div>
+            </div>
+          )}
           <div className="content-card card-pad">
             <div className="pv-rekap-head">Rekapitulasi aging stok aktif</div>
             <div className="u-table-wrap">
@@ -125,11 +151,12 @@ export default function LaporanStokPlyVeneerPage() {
   const access = accessOf(getSessionUser());
   const location = useLocation();
   const navigate = useNavigate();
-  const [jenis, setJenis] = useState(() => location.state?.plyVeneer?.jenis || (access.plywoodPage || !access.veneerPage ? 'plywood' : 'veneer'));
+  const [jenis, setJenis] = useState(() => location.state?.plyVeneer?.jenis || (access.plywoodPage ? 'plywood' : access.veneerPage ? 'veneer' : access.corePage ? 'core' : 'plywood'));
   const [section, setSection] = useState('ringkasan');
   // Filter periode standar (sama dengan Laporan Gudang SPBP). Stok dihitung per AKHIR periode (maks. hari ini).
   const period = usePeriod(null);
   const tanggal = period.rangeTo && period.rangeTo < period.today ? period.rangeTo : period.today;
+  const dari = period.rangeFrom || tanggal; // stok awal dihitung server dari tanggal 1 bulan ini
   const [data, setData] = useState(null);
   const [loading, setLoading] = useState(true);
   const [err, setErr] = useState('');
@@ -150,8 +177,9 @@ export default function LaporanStokPlyVeneerPage() {
     setLoading(true);
     setErr('');
     try {
-      const d = await apiJson(`/api/ply-veneer/laporan${tanggal ? `?tanggal=${tanggal}` : ''}`);
-      setData(d);
+      const periode = `dari=${dari}&tanggal=${tanggal}`;
+      const [d, core] = await Promise.all([apiJson(`/api/ply-veneer/laporan?${periode}`), apiJson(`/api/veneer-core/laporan?${periode}`)]);
+      setData({ ...d, core });
     } catch (e) {
       setErr(e.message);
     } finally {
@@ -159,11 +187,11 @@ export default function LaporanStokPlyVeneerPage() {
     }
   };
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  useEffect(() => { load(); }, [tanggal]);
+  useEffect(() => { load(); }, [tanggal, dari.slice(0, 7)]);
 
   // Data Stok butuh daftar tebal (meta) -> dimuat saat tab dibuka
   useEffect(() => {
-    if (section !== 'data' || meta[jenis]) return;
+    if (section !== 'data' || jenis === 'core' || meta[jenis]) return;
     apiJson(`/api/ply-veneer/${jenis}/meta`).then((m) => setMeta((p) => ({ ...p, [jenis]: m }))).catch(() => {});
   }, [section, jenis, meta]);
 
@@ -178,7 +206,8 @@ export default function LaporanStokPlyVeneerPage() {
     const pilih = exportJenis || jenis;
     setExporting(true);
     try {
-      await downloadFile(`/api/ply-veneer/export?jenis=${pilih}&tanggal=${data?.asOf || ''}`, `Laporan-Stok-${pilih}.xlsx`);
+      const periode = `dari=${data?.[jenis]?.mutasi.from || ''}&tanggal=${data?.asOf || ''}`;
+      await downloadFile(pilih === 'core' ? `/api/veneer-core/export?${periode}` : `/api/ply-veneer/export?jenis=${pilih}&${periode}`, `Laporan-Stok-${pilih}.xlsx`);
     } catch (e) {
       toast.error('Export gagal', e.message);
     } finally {
@@ -193,25 +222,26 @@ export default function LaporanStokPlyVeneerPage() {
       <div className="welcome-section">
         <div>
           <h1>Laporan Stok Ply &amp; Veneer</h1>
-          <p>Ringkasan stok &amp; umur (aging) crate Plywood dan Veneer, data stok lengkap, dan master grade — sama dengan Excel Monitoring Aging &amp; Jumlah Stok Warehouse.</p>
+          <p>Ringkasan stok &amp; umur (aging) crate Plywood, Veneer F/B, dan Veneer Core, data stok lengkap, dan master grade — sama dengan Excel Monitoring Aging &amp; Jumlah Stok Warehouse.</p>
         </div>
       </div>
 
       <div className="content-card gd-filter">
         <div className="gd-filter-top">
           <div className="gd-seg" role="tablist" aria-label="Jenis">
-            {[['plywood', 'Plywood', Layers], ['veneer', 'Veneer', SquareStack]].map(([j, label, I]) => (
+            {[['plywood', 'Plywood', Layers], ['veneer', 'Veneer F/B', SquareStack], ['core', 'Veneer Core', Grid2x2]].map(([j, label, I]) => (
               <button key={j} type="button" role="tab" aria-selected={jenis === j} className={jenis === j ? 'on' : ''}
                 onClick={() => { setJenis(j); if (!exportJenis || exportJenis !== 'semua') setExportJenis(''); }}>
-                <I size={15} /> {label}{data ? <small className="pv-seg-n">{fmtInt(data[j].totalCrateStok)} crate</small> : null}
+                <I size={15} /> {label}{data ? <small className="pv-seg-n">{fmtInt(data[j].mutasi.akhir.crate)} crate</small> : null}
               </button>
             ))}
           </div>
           <div className="gd-export-group">
             <select className="input" value={exportJenis || jenis} onChange={(e) => setExportJenis(e.target.value)} aria-label="Pilih yang diexport">
               <option value="plywood">Plywood (3 sheet)</option>
-              <option value="veneer">Veneer (3 sheet)</option>
-              <option value="semua">Plywood + Veneer (6 sheet)</option>
+              <option value="veneer">Veneer F/B (3 sheet)</option>
+              <option value="core">Veneer Core (5 sheet)</option>
+              <option value="semua">Plywood + Veneer F/B (6 sheet)</option>
             </select>
             <button type="button" className="btn btn-primary gd-export" onClick={doExport} disabled={exporting || !data}>
               {exporting ? <Loader2 size={15} className="spin" /> : <Download size={15} />} Export Excel
@@ -219,15 +249,16 @@ export default function LaporanStokPlyVeneerPage() {
           </div>
         </div>
         <PeriodFilter period={period} />
-        <p className="pv-period-note"><CalendarDays size={14} /> Posisi stok dihitung per <b>akhir periode</b> ({fmtTanggal(tanggal)}).</p>
+        <p className="pv-period-note"><CalendarDays size={14} /> Posisi stok dihitung per <b>akhir periode</b> ({fmtTanggal(tanggal)}). Stok awal = stok akhir bulan sebelumnya.</p>
       </div>
 
       <div className="pv-sections" role="tablist" aria-label="Bagian laporan">
         {SECTIONS.map((x) => {
-          const I = x.icon;
+          const supplier = jenis === 'core' && x.id === 'grade'; // Veneer Core: daftar supplier, bukan grade
+          const I = supplier ? Contact : x.icon;
           return (
             <button key={x.id} type="button" role="tab" aria-selected={section === x.id} className={`pv-section ${section === x.id ? 'active' : ''}`} onClick={() => setSection(x.id)}>
-              <I size={15} /> {x.label}
+              <I size={15} /> {supplier ? 'Daftar Supplier' : x.label}
             </button>
           );
         })}
@@ -237,14 +268,19 @@ export default function LaporanStokPlyVeneerPage() {
 
       {!data && loading ? (
         <div className="u-skel">{[0, 1, 2].map((i) => <div key={i} className="skeleton" style={{ height: 90 }} />)}</div>
+      ) : s && jenis === 'core' ? (
+        <>
+          {section === 'ringkasan' && !isToday && <p className="pv-asof-note"><CalendarDays size={14} /> Posisi per <b>{fmtTanggal(data.asOf)}</b>: crate yang masuk setelah tanggal ini tidak dihitung, dan crate yang keluar setelah tanggal ini masih dihitung stok.</p>}
+          <LaporanCore data={s} section={section} bisaBuka={access.corePage} />
+        </>
       ) : s ? (
         <>
           {section === 'ringkasan' && (
             <>
               {!isToday && <p className="pv-asof-note"><CalendarDays size={14} /> Posisi per <b>{fmtTanggal(data.asOf)}</b>: crate yang diproduksi setelah tanggal ini tidak dihitung, dan crate yang keluar setelah tanggal ini masih dihitung stok.</p>}
               <Ringkasan s={s} jenis={jenis} isToday={isToday}
-                onShowDup={() => showData({ status: 'stok', dup: true })}
-                onShowKategori={(k) => showData({ status: 'stok', kategori: k })} />
+                onShowDup={() => showData({ dup: true })}
+                onShowKategori={(k) => showData({ kategori: k })} />
             </>
           )}
           {section === 'data' && (
@@ -255,7 +291,7 @@ export default function LaporanStokPlyVeneerPage() {
               </div>
               {!isToday && <p className="pv-asof-note"><CalendarDays size={14} /> Tabel ini selalu menampilkan kondisi <b>hari ini</b>. Export Excel memakai posisi per {fmtTanggal(data.asOf)}.</p>}
               {meta[jenis] ? (
-                <CrateTable key={`${jenis}-${tableInit.key}`} jenis={jenis} grades={s.grades.map((g) => g.nama)} tebalList={meta[jenis].tebalList}
+                <CrateDays key={`${jenis}-${tableInit.key}`} gabung jenis={jenis} grades={s.grades.map((g) => g.nama)} kayuList={meta[jenis].jenisKayu || []} tebalList={meta[jenis].tebalList}
                   initial={tableInit.initial} />
               ) : <div className="u-skel"><div className="skeleton" style={{ height: 120 }} /></div>}
             </div>

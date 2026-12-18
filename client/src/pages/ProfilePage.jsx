@@ -15,6 +15,7 @@ import { openTheme, themeLabel, useTheme } from '../lib/theme';
 import PasswordInput, { StrengthMeter } from '../components/PasswordInput';
 import ProfileActivity from '../components/ProfileActivity';
 import PermissionList from '../components/PermissionList';
+import { DEPTS } from '../lib/hrd';
 
 const BULAN = ['Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun', 'Jul', 'Agu', 'Sep', 'Okt', 'Nov', 'Des'];
 const fmtDateTime = (v) => {
@@ -33,10 +34,13 @@ const HOME_OPTIONS = [
   { value: '/transaksi-keluar', label: 'Transaksi Keluar', show: (a) => a.keluarCreate },
   { value: '/laporan-gudang', label: 'Laporan Gudang SPBP', show: (a) => a.canLaporanGudang },
   { value: '/stok-plywood', label: 'Input Stok Plywood', show: (a) => a.plywoodPage },
-  { value: '/stok-veneer', label: 'Input Stok Veneer', show: (a) => a.veneerPage },
+  { value: '/stok-veneer', label: 'Input Stok Veneer F/B', show: (a) => a.veneerPage },
+  { value: '/stok-veneer-core', label: 'Input Stok Veneer Core', show: (a) => a.corePage },
   { value: '/laporan-stok-ply-veneer', label: 'Laporan Stok Ply & Veneer', show: (a) => a.canLaporanPlyVeneer },
   { value: '/input-stok-log', label: 'Input Stok Log', show: (a) => a.logPage },
   { value: '/laporan-stok-log', label: 'Laporan Stok Log', show: (a) => a.canLaporanLog },
+  ...DEPTS.map((d) => ({ value: d.path, label: `Kehadiran ${d.nama}`, show: (a) => a.hrdPage })),
+  { value: '/laporan-hrd', label: 'Laporan HRD', show: (a) => a.hrdPage },
   { value: '/users', label: 'Manajemen User', show: (a) => a.canManageUsers },
 ];
 

@@ -1,5 +1,5 @@
 const pool = require('../config/db');
-const { hasAnyRole, transaksiPerms, masterPerms, plyVeneerPerms, logPerms } = require('../config/roles');
+const { hasAnyRole, transaksiPerms, masterPerms, plyVeneerPerms, logPerms, hrdPerms } = require('../config/roles');
 
 // ---------------------------------------------------------------------------
 // Aktivitas terbaru (lonceng di kanan atas): siapa menginput / mengubah laporan apa.
@@ -51,6 +51,7 @@ async function gudangEvents(user) {
   const m = masterPerms(user);
   const pv = plyVeneerPerms(user);
   const lg = logPerms(user);
+  const hr = hrdPerms(user);
   const r = await pool.query(
     `SELECT id, jenis, aksi, to_char(tanggal, 'YYYY-MM-DD') AS tanggal, ref, keterangan, jumlah,
             waktu, user_id, user_name AS nama
@@ -60,11 +61,12 @@ async function gudangEvents(user) {
          OR (jenis = 'keluar' AND $3::boolean)
          OR (jenis IN ('master', 'kode') AND aksi <> 'harga' AND $4::boolean)
          OR (jenis = 'master' AND aksi = 'harga' AND $5::boolean)
-         OR (jenis IN ('plywood', 'veneer') AND $7::boolean)
+         OR (jenis IN ('plywood', 'veneer', 'core_basah', 'core_kering', 'core_jadi') AND $7::boolean)
          OR (jenis = 'log' AND $8::boolean)
+         OR (jenis = 'hrd' AND $9::boolean)
       ORDER BY waktu DESC
       LIMIT $6`,
-    [t.masuk.canView, t.masuk.viewHarga, t.keluar.canView, m.canView, m.canViewHarga, LIMIT, pv.laporan, lg.laporan]
+    [t.masuk.canView, t.masuk.viewHarga, t.keluar.canView, m.canView, m.canViewHarga, LIMIT, pv.laporan, lg.laporan, hr.canView]
   );
   return r.rows.map((x) => ({ ...x, key: `g-${x.id}` }));
 }

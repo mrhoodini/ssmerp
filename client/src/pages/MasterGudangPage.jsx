@@ -164,8 +164,18 @@ export default function MasterGudangPage() {
   const closeForm = () => guardClose(formDirty && !saving, () => setForm(null));
 
   const setVal = (k, v) => setForm((f) => ({ ...f, values: { ...f.values, [k]: v } }));
-  // Ganti kode awalan -> nomor berikutnya & kategori ikut menyesuaikan Detail kode itu (kategori masih bisa diganti)
+  // Ganti kode awalan -> nomor berikutnya & kategori ikut menyesuaikan Detail kode itu
   const changePrefix = (prefix) => setForm((f) => ({ ...f, values: { ...f.values, prefix, nomor: nextNumber(prefix), kategori: kode.find((k) => k.kode === prefix)?.detail || f.values.kategori } }));
+  // Sebaliknya juga (hanya saat menambah barang; kode barang yang sudah ada tidak berubah). Kode yang sudah cocok dibiarkan.
+  const changeKategori = (kategori) => setForm((f) => {
+    const values = { ...f.values, kategori };
+    const cocok = kode.filter((k) => k.detail === kategori);
+    if (f.mode === 'add' && cocok.length && !cocok.some((k) => k.kode === values.prefix)) {
+      values.prefix = cocok[0].kode;
+      values.nomor = nextNumber(values.prefix);
+    }
+    return { ...f, values };
+  });
 
   const submitForm = async (e) => {
     e.preventDefault();
@@ -527,7 +537,7 @@ export default function MasterGudangPage() {
               </div>
               <div className="form-field">
                 <label htmlFor="mg-kat">Kategori</label>
-                <select id="mg-kat" className="input" value={fv.kategori} disabled={dataLocked} onChange={(e) => setVal('kategori', e.target.value)}>
+                <select id="mg-kat" className="input" value={fv.kategori} disabled={dataLocked} onChange={(e) => changeKategori(e.target.value)}>
                   {!kategoriOptions.includes(fv.kategori) && <option value={fv.kategori}>{fv.kategori || '— pilih kategori —'}</option>}
                   {kategoriOptions.map((s) => <option key={s} value={s}>{s}</option>)}
                 </select>

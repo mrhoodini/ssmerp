@@ -255,14 +255,17 @@ function createWorkbook() {
   const sheets = [];
 
   function addSheet(name) {
-    const cells = new Map(); // "r,c" -> { v, s }
+    const rows = new Map(); // baris -> Map(kolom -> { v, s })
+    const rowOf = (r) => rows.get(r) || rows.set(r, new Map()).get(r);
     const merges = [];
     const colWidths = [];
     const rowHeights = new Map();
     let freeze = null;
     let filterRef = null;
+    let filterHidden = [];
     let landscape = true;
     let gridLines = true;
+    let pagesWide = 1;
     const charts = [];
 
     const sheet = {
@@ -273,15 +276,16 @@ function createWorkbook() {
         charts.push(spec);
         return sheet;
       },
+      // v boleh { f: 'SUBTOTAL(109,A1:A9)', v: 123 } = rumus beserta hasilnya (hasil tampil juga tanpa dihitung ulang)
       set(r, c, v, spec) {
-        cells.set(`${r},${c}`, { v, s: spec ? styles.get(spec) : 0 });
+        rowOf(r).set(c, { v, s: spec ? styles.get(spec) : 0 });
         return sheet;
       },
       style(r, c, spec) {
         // beri gaya ke sel kosong (untuk area merge)
-        const k = `${r},${c}`;
-        const cur = cells.get(k);
-        cells.set(k, { v: cur ? cur.v : null, s: styles.get(spec) });
+        const row = rowOf(r);
+        const cur = row.get(c);
+        row.set(c, { v: cur ? cur.v : null, s: styles.get(spec) });
         return sheet;
       },
       merge(r1, c1, r2, c2) {
@@ -300,12 +304,21 @@ function createWorkbook() {
         freeze = { r, c };
         return sheet;
       },
-      autoFilter(r1, c1, r2, c2) {
+      // hidden: indeks kolom (0 = kolom pertama filter) yang tombol panahnya tidak ditampilkan
+      autoFilter(r1, c1, r2, c2, hidden = []) {
         filterRef = `${ref(r1, c1)}:${ref(r2, c2)}`;
+        filterHidden = hidden;
         return sheet;
       },
       portrait() {
         landscape = false;
+        return sheet;
+      },
+      // Cetak sheet yang lebar: n halaman ke samping, kolom 0..c2 & baris 0..r2 diulang di tiap halaman
+      printWide(n, r2, c2) {
+        pagesWide = n;
+        const q = `'${sheet.name.replace(/'/g, "''")}'`;
+        sheet.printTitles = `${q}!$A:$${colName(c2)},${q}!$1:$${r2 + 1}`;
         return sheet;
       },
       // Sembunyikan garis kisi (tampilan seperti dashboard)
@@ -314,26 +327,20 @@ function createWorkbook() {
         return sheet;
       },
       xml() {
-        const rows = new Map();
-        cells.forEach((cell, k) => {
-          const [r, c] = k.split(',').map(Number);
-          if (!rows.has(r)) rows.set(r, []);
-          rows.get(r).push({ c, ...cell });
-        });
         let maxC = 0;
         let maxR = 0;
         const rowXml = [...rows.keys()]
           .sort((a, b) => a - b)
           .map((r) => {
             maxR = Math.max(maxR, r);
-            const cs = rows
-              .get(r)
-              .sort((a, b) => a.c - b.c)
-              .map(({ c, v, s }) => {
+            const cs = [...rows.get(r)]
+              .sort((a, b) => a[0] - b[0])
+              .map(([c, { v, s }]) => {
                 maxC = Math.max(maxC, c);
                 const a = ref(r, c);
                 const sAttr = s ? ` s="${s}"` : '';
                 if (v === null || v === undefined || v === '') return `<c r="${a}"${sAttr}/>`;
+                if (typeof v === 'object' && v.f) return `<c r="${a}"${sAttr}><f>${esc(v.f)}</f><v>${Number(v.v) || 0}</v></c>`;
                 if (typeof v === 'number' && Number.isFinite(v)) return `<c r="${a}"${sAttr}><v>${v}</v></c>`;
                 return `<c r="${a}"${sAttr} t="inlineStr"><is><t xml:space="preserve">${esc(v)}</t></is></c>`;
               })
@@ -366,10 +373,10 @@ function createWorkbook() {
           '<sheetFormatPr defaultRowHeight="15"/>' +
           cols +
           `<sheetData>${rowXml}</sheetData>` +
-          (filterRef ? `<autoFilter ref="${filterRef}"/>` : '') +
+          (filterRef ? `<autoFilter ref="${filterRef}">${filterHidden.map((i) => `<filterColumn colId="${i}" hiddenButton="1"/>`).join('')}</autoFilter>` : '') +
           (merges.length ? `<mergeCells count="${merges.length}">${merges.map((m) => `<mergeCell ref="${m}"/>`).join('')}</mergeCells>` : '') +
           '<pageMargins left="0.4" right="0.4" top="0.5" bottom="0.5" header="0.3" footer="0.3"/>' +
-          `<pageSetup paperSize="9" orientation="${landscape ? 'landscape' : 'portrait'}" fitToWidth="1" fitToHeight="0"/>` +
+          `<pageSetup paperSize="9" orientation="${landscape ? 'landscape' : 'portrait'}" fitToWidth="${pagesWide}" fitToHeight="0"/>` +
           (charts.length ? '<drawing r:id="rId1"/>' : '') +
           '</worksheet>'
         );
@@ -442,6 +449,9 @@ function createWorkbook() {
           '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>' +
           '<workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships">' +
           `<sheets>${sheets.map((s, i) => `<sheet name="${esc(s.name)}" sheetId="${i + 1}" r:id="rId${i + 1}"/>`).join('')}</sheets>` +
+          (sheets.some((s) => s.printTitles)
+            ? `<definedNames>${sheets.map((s, i) => (s.printTitles ? `<definedName name="_xlnm.Print_Titles" localSheetId="${i}">${esc(s.printTitles)}</definedName>` : '')).join('')}</definedNames>`
+            : '') +
           '</workbook>',
       },
       {
@@ -465,4 +475,4 @@ function createWorkbook() {
   return { addSheet, toBuffer };
 }
 
-module.exports = { createWorkbook };
+module.exports = { createWorkbook, ref };

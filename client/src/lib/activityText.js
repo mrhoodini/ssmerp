@@ -1,5 +1,7 @@
 // Teks aktivitas (dipakai lonceng "Aktivitas Terbaru" dan halaman profil)
-import { ClipboardList, Boxes, PackagePlus, PackageMinus, Warehouse, Tags, Layers, SquareStack, TreePine } from 'lucide-react';
+import { ClipboardList, Boxes, PackagePlus, PackageMinus, Warehouse, Tags, Layers, SquareStack, Grid2x2, TreePine, CalendarCheck } from 'lucide-react';
+import { deptOf, fmtBulan, namaDept } from './hrd';
+import { CORE_INFO } from './veneerCore';
 
 const BULAN = ['Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun', 'Jul', 'Agu', 'Sep', 'Okt', 'Nov', 'Des'];
 export const fmtTanggal = (ymd) => {
@@ -25,7 +27,11 @@ export function waktuRelatif(iso) {
   return `${t.getDate()} ${BULAN[t.getMonth()]}, ${jam}`;
 }
 
-export const ACTIVITY_ICON = { produksi: ClipboardList, wip: Boxes, masuk: PackagePlus, keluar: PackageMinus, master: Warehouse, kode: Tags, plywood: Layers, veneer: SquareStack, log: TreePine };
+// Veneer Core dicatat per jenis: core_basah, core_kering, core_jadi
+export const isCore = (jenis) => String(jenis).startsWith('core_');
+const jenisCore = (i) => i.jenis.slice(5);
+
+export const ACTIVITY_ICON = { produksi: ClipboardList, wip: Boxes, masuk: PackagePlus, keluar: PackageMinus, master: Warehouse, kode: Tags, plywood: Layers, veneer: SquareStack, core_basah: Grid2x2, core_kering: Grid2x2, core_jadi: Grid2x2, log: TreePine, hrd: CalendarCheck };
 const n = (v) => Number(v || 0).toLocaleString('id-ID');
 
 // Kalimat aktivitas: { text: 'menginput Transaksi Masuk', meta: ['12 Des 2026', 'SJ 123', '5 barang'] }
@@ -56,9 +62,12 @@ export function describeActivity(i) {
     const verb = { input: 'menambah', edit: 'mengubah', hapus: 'menghapus' }[i.aksi] || 'mengubah';
     return { text: `${verb} Kode & Detail`, meta: [i.ref, i.keterangan] };
   }
-  if (i.jenis === 'plywood' || i.jenis === 'veneer') {
-    const nama = i.jenis === 'plywood' ? 'Plywood' : 'Veneer';
+  if (i.jenis === 'plywood' || i.jenis === 'veneer' || isCore(i.jenis)) {
+    const nama = isCore(i.jenis) ? `Veneer ${CORE_INFO[jenisCore(i)]?.label || 'Core'}` : i.jenis === 'plywood' ? 'Plywood' : 'Veneer F/B';
+    if (i.aksi === 'supplier') return { text: `mengubah daftar supplier ${nama}`, meta: [i.ref, i.keterangan] };
+    if (i.aksi === 'stok_awal') return { text: `mengganti semua data ${nama} dengan Stok Awal`, meta: [`${n(jml)} crate`, i.keterangan] };
     if (i.aksi === 'grade') return { text: `mengubah Master Grade ${nama}`, meta: [i.ref, i.keterangan] };
+    if (i.aksi === 'kayu') return { text: `mengubah Jenis Kayu ${nama}`, meta: [i.ref, i.keterangan] };
     const verb = { input: 'menginput', edit: 'mengubah', keluar: 'mengeluarkan', batal: 'membatalkan keluar', hapus: 'menghapus' }[i.aksi] || 'mengubah';
     const crate = jml > 1 ? `${n(jml)} crate` : 'crate';
     return { text: `${verb} ${crate} ${nama}`, meta: [tgl, i.ref ? `Crate ${i.ref}` : null] };
@@ -66,6 +75,16 @@ export function describeActivity(i) {
   if (i.jenis === 'log') {
     const verb = { input: 'menginput', edit: 'mengubah', keluar: 'mengeluarkan', jual: 'menjual', batal: 'membatalkan keluar', hapus: 'menghapus' }[i.aksi] || 'mengubah';
     return { text: `${verb} ${jml > 1 ? `${n(jml)} No Induk` : 'No Induk'} Stok Log`, meta: [tgl, i.ref ? `No Induk ${i.ref}` : null] };
+  }
+  if (i.jenis === 'hrd') {
+    if (i.aksi === 'pengaturan') return { text: 'mengubah Pengaturan HRD', meta: [i.tanggal ? `mulai ${fmtBulan(String(i.tanggal).slice(0, 7))}` : null] };
+    if (String(i.aksi).startsWith('buku_')) return { text: `${{ buku_buka: 'membuka', buku_tutup: 'menutup', buku_lagi: 'membuka lagi' }[i.aksi] || 'mengubah tanggal buka'} buku gaji`, meta: [i.keterangan] };
+    if (i.aksi === 'borongan') return { text: `mengisi borongan ${i.keterangan || ''}`.trim(), meta: [tgl] };
+    if (String(i.aksi).startsWith('karyawan_')) {
+      const verb = { karyawan_tambah: 'menambah', karyawan_hapus: 'menghapus' }[i.aksi] || 'mengubah data';
+      return { text: `${verb} ${jml > 1 ? `${n(jml)} karyawan` : 'karyawan'}`, meta: [i.keterangan, namaDept(i.ref)] };
+    }
+    return { text: `${i.aksi === 'input' ? 'mengisi' : 'mengubah'} kehadiran ${namaDept(i.ref)}`, meta: [tgl, `${n(jml)} karyawan`] };
   }
   return { text: 'memperbarui data', meta: [tgl] };
 }
@@ -81,12 +100,23 @@ export function activityTarget(i) {
   }
   if (i.jenis === 'plywood' || i.jenis === 'veneer') {
     // Crate tunggal -> langsung dicari di halaman input; banyak crate -> tanggalnya; grade -> halaman saja
-    const cari = i.aksi !== 'hapus' && i.aksi !== 'grade' && i.ref && !String(i.ref).includes('…') ? i.ref : '';
+    const cari = i.aksi !== 'hapus' && i.aksi !== 'grade' && i.aksi !== 'kayu' && i.ref && !String(i.ref).includes('…') ? i.ref : '';
     return { to: i.jenis === 'plywood' ? '/stok-plywood' : '/stok-veneer', state: { plyVeneer: { cari, tanggal: cari || !['input', 'edit', 'keluar'].includes(i.aksi) ? '' : i.tanggal || '', status: i.aksi === 'keluar' ? 'out' : 'semua' } } };
+  }
+  if (isCore(i.jenis)) {
+    const cari = !['hapus', 'supplier', 'stok_awal'].includes(i.aksi) && i.ref && !String(i.ref).includes('…') ? i.ref : '';
+    return { to: '/stok-veneer-core', state: { core: { jenis: jenisCore(i), cari, tanggal: cari || !['input', 'edit', 'keluar'].includes(i.aksi) ? '' : i.tanggal || '', status: i.aksi === 'keluar' ? 'out' : 'semua' } } };
   }
   if (i.jenis === 'log') {
     const cari = i.aksi !== 'hapus' && i.ref && !String(i.ref).includes('…') ? i.ref : '';
     return { to: '/input-stok-log', state: { stokLog: { cari, tanggal: cari || !['input', 'edit'].includes(i.aksi) ? '' : i.tanggal || '', status: 'semua' } } };
+  }
+  if (i.jenis === 'hrd') {
+    if (i.aksi === 'pengaturan') return { to: '/pengaturan-hrd' };
+    if (String(i.aksi).startsWith('buku_')) return { to: '/laporan-hrd' };
+    if (i.aksi === 'borongan') return { to: '/hrd/borongan', state: { borongan: { tanggal: i.tanggal || '', line: i.ref || '' } } };
+    const kar = String(i.aksi).startsWith('karyawan_');
+    return { to: deptOf(i.ref)?.path || '/laporan-hrd', state: { hrd: { tab: kar ? 'karyawan' : 'harian', tanggal: kar ? '' : i.tanggal || '' } } };
   }
   return { to: '/laporan', state: { saved: { type: i.jenis, id: i.id, tanggal: i.tanggal, shift: i.shift } } };
 }

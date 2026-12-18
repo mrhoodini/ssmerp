@@ -5,7 +5,7 @@ import {
   BadgeCheck, Ban, ShieldCheck, UserCircle2,
 } from 'lucide-react';
 import { apiJson, getSessionUser } from '../lib/api';
-import { ALL_ROLES, ROLE_LABEL, ROLE_HINT, rolesOf, canAssignRoles, hasAnyRole, accessOf } from '../lib/roles';
+import { ALL_ROLES, ADMIN_GRANT_ROLES, ROLE_LABEL, ROLE_HINT, rolesOf, canAssignRoles, hasAnyRole, accessOf } from '../lib/roles';
 import Avatar from '../components/Avatar';
 import { toast } from '../lib/toast';
 import { confirmDialog } from '../lib/confirm';
@@ -73,7 +73,7 @@ export default function UsersPage() {
   const currentUser = getSessionUser();
   const isOwnerOnly = !hasAnyRole(currentUser, 'admin') && (rolesOf(currentUser).includes('owner') || rolesOf(currentUser).includes('user_admin'));
   const canManageUsers = accessOf(currentUser).canManageUsers;
-  const allowedRoles = ROLES.filter((r) => canAssignRoles(currentUser, [r]));
+  const allowedRoles = ROLES.filter((r) => canAssignRoles(currentUser, [r]) && (hasAnyRole(currentUser, 'admin') || !ADMIN_GRANT_ROLES.includes(r)));
 
   const [users, setUsers] = useState([]);
   const [loading, setLoading] = useState(false);

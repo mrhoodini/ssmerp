@@ -4,6 +4,7 @@ import { Bell, ChevronRight, ClipboardList, FileText } from 'lucide-react';
 import { API_BASE } from '../lib/api';
 import Avatar from './Avatar';
 import { ACTIVITY_ICON as ICON, describeActivity as describe, waktuRelatif } from '../lib/activityText';
+import { BELL_HIT, BELL_NEW } from '../lib/maskot';
 
 const seenKey = (userId) => `ssmerp_activity_seen_${userId || 'x'}`;
 
@@ -74,6 +75,37 @@ export default function NotificationBell({ user, onOpenItem }) {
   const isMine = (i) => user?.id != null && i.userId === user.id;
   const unread = items.filter((i) => !isMine(i) && new Date(i.waktu).getTime() > seen).length;
 
+  // Lonceng bergoyang: dipukul maskot, atau sendiri kalau maskot disembunyikan / sedang diseret
+  const btnRef = useRef(null);
+  const ringT = useRef(0);
+  const ring = useCallback(() => {
+    const b = btnRef.current;
+    if (!b) return;
+    b.classList.remove('bell-ring');
+    void b.offsetWidth; // mulai ulang animasinya
+    b.classList.add('bell-ring');
+    clearTimeout(ringT.current);
+    ringT.current = setTimeout(() => b.classList.remove('bell-ring'), 650);
+  }, []);
+  useEffect(() => {
+    window.addEventListener(BELL_HIT, ring);
+    return () => {
+      window.removeEventListener(BELL_HIT, ring);
+      clearTimeout(ringT.current);
+    };
+  }, [ring]);
+  // Angka bertambah (ada aktivitas baru dari orang lain) -> panggil maskot. Muatan pertama tidak dihitung.
+  const prevUnread = useRef(null);
+  useEffect(() => {
+    if (!data) return;
+    const prev = prevUnread.current;
+    prevUnread.current = unread;
+    if (prev === null || unread <= prev) return;
+    const ev = new CustomEvent(BELL_NEW, { detail: { handled: false } });
+    window.dispatchEvent(ev);
+    if (!ev.detail.handled) ring();
+  }, [data, unread, ring]);
+
   const toggle = () => {
     if (!open) {
       setHighlightAfter(seen); // yang lebih baru dari ini diberi tanda "baru" selama popover terbuka
@@ -90,6 +122,8 @@ export default function NotificationBell({ user, onOpenItem }) {
   return (
     <div className="menu-anchor" ref={ref}>
       <button
+        ref={btnRef}
+        data-bell=""
         type="button"
         className="icon-btn"
         aria-label={unread ? `Aktivitas terbaru: ${unread} baru` : 'Aktivitas terbaru'}

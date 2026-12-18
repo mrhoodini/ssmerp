@@ -1,7 +1,7 @@
 const bcrypt = require('bcryptjs');
 const pool = require('../config/db');
 
-const { ALL_ROLES: ALLOWED_ROLES, rolesOf, canAssignRoles } = require('../config/roles');
+const { ALL_ROLES: ALLOWED_ROLES, ROLE_LABEL, rolesOf, canAssignRoles, changesAdminGrant } = require('../config/roles');
 const { buildProfile, PRESENCE_SQL, LIVE_COLS, attachLiveRefs } = require('../utils/profileData');
 const BCRYPT_COST = 12;
 const USERNAME_RE = /^[A-Za-z0-9._-]{3,50}$/;
@@ -27,6 +27,7 @@ function validateRoles(roles) {
 const sortRoles = (roles) => ALLOWED_ROLES.filter((r) => roles.includes(r));
 
 const FORBIDDEN = { message: 'Anda tidak memiliki izin untuk mengelola user dengan role tersebut.' };
+const ADMIN_GRANT = { message: `Role ${ROLE_LABEL.stok_awal} hanya bisa diberikan atau dicabut oleh Admin.` };
 
 const getUsers = async (req, res) => {
   try {
@@ -92,6 +93,7 @@ const createUser = async (req, res) => {
     if (!canManageRoles(req.user, roles)) {
       return res.status(403).json(FORBIDDEN);
     }
+    if (changesAdminGrant(req.user, [], roles)) return res.status(403).json(ADMIN_GRANT);
 
     const existing = await pool.query('SELECT id FROM users WHERE username = $1', [username]);
     if (existing.rows.length > 0) {
@@ -171,6 +173,7 @@ const updateUserRoles = async (req, res) => {
     if (!canManageRoles(req.user, rolesOf(target.rows[0])) || !canManageRoles(req.user, roles)) {
       return res.status(403).json(FORBIDDEN);
     }
+    if (changesAdminGrant(req.user, rolesOf(target.rows[0]), roles)) return res.status(403).json(ADMIN_GRANT);
 
     const updated = await pool.query(
       `UPDATE users SET role = $1, roles = $2 WHERE id = $3
